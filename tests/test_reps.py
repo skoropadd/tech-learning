@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -105,6 +106,50 @@ def test_cards_per_day_setting_and_fast_pass():
         assert tomorrow[:2] == weak and not set(tomorrow) & set(known)                    # weak cards jump the queue
         again = [c["id"] for c in json.loads(reps(tmp, "triage", "--json", "--date", "2026-11-27").stdout)["cards"]]
         assert not set(again) & set(ids)
+
+
+def test_new_cards_change_order_each_day_inside_the_heaviest_topic():
+    with tempfile.TemporaryDirectory() as tmp:
+        assert reps(tmp, "flag", "topic:oop", "5").returncode == 0
+        thursday = session(tmp, "2026-11-26")["session"]["theory"]
+        friday = session(tmp, "2026-11-27")["session"]["theory"]
+        assert {c["topic"] for c in thursday + friday} == {"oop"}             # the heaviest topic still comes first
+        assert [c["id"] for c in thursday] != [c["id"] for c in friday]       # an unanswered list does not replay
+        again = json.loads(reps(tmp, "today", "--json", "--refresh", "--date", "2026-11-27").stdout)["session"]["theory"]
+        assert [c["id"] for c in again] == [c["id"] for c in friday]          # but a day keeps its order
+
+
+def test_day_opens_with_a_new_card_and_reviews_follow():
+    with tempfile.TemporaryDirectory() as tmp:
+        wrong = [c["id"] for c in session(tmp, "2026-11-26")["session"]["theory"][:2]]
+        for card in wrong:
+            reps(tmp, "record", card, "failed", "--date", "2026-11-26")
+        friday = session(tmp, "2026-11-27")["session"]["theory"]
+        assert friday[0]["box"] == 0 and friday[0]["id"] not in wrong         # a new card first
+        assert sorted(c["id"] for c in friday[1:3]) == sorted(wrong)          # then the cards that went wrong
+        assert len(friday) == 5 and all(c["box"] == 0 for c in friday[3:])    # then more new ones
+
+
+def test_warmup_that_went_wrong_comes_back_before_new_ones():
+    with tempfile.TemporaryDirectory() as tmp:
+        first = session(tmp, "2026-11-26")["session"]["warmup"][0]["id"]
+        reps(tmp, "record", first, "failed", "--date", "2026-11-26")
+        assert session(tmp, "2026-11-27")["session"]["warmup"][0]["id"] == first
+
+
+def test_clean_warmup_waits_until_the_new_ones_run_out():
+    with tempfile.TemporaryDirectory() as tmp:
+        day, seen = date(2026, 11, 26), []
+        while True:
+            warm = session(tmp, day.isoformat())["session"]["warmup"][0]
+            if warm["box"] > 0 or len(seen) > 100:
+                break
+            seen.append(warm["id"])
+            reps(tmp, "record", warm["id"], "clean", "--date", day.isoformat())
+            day += timedelta(days=3)                      # by then the clean one is due again, and has to wait
+        fluency = json.loads(reps(tmp, "progress", "--json", "--date", day.isoformat()).stdout)["pillars"]["Fluency"]
+        assert len(seen) == fluency["total"]              # every snippet was new once before any repeat
+        assert warm["id"] == seen[0]                      # then the one that has been due longest comes back
 
 
 run(globals())

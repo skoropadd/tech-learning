@@ -42,6 +42,12 @@ Results are `clean` (right first time), `errors` (got there with bugs or a hint)
 
 Every session also has a warm-up snippet, five theory cards and one redo.
 
+How the cards and the warm-up are picked:
+
+- The day opens with a new card. The cards that are due again follow it, then more new ones.
+- New cards come in a different order each day (weak ones and heavier topics still first), so a list you didn't finish doesn't replay.
+- A warm-up that went wrong comes back when it is due. A clean one waits until every snippet has been seen once.
+
 ## Layout
 
 | Path | What it is |
@@ -72,6 +78,8 @@ python scripts/reps.py flag py_153 off       # switch one card off (or on, or de
 ```
 
 Default topic weights are in `config/topics.json`. Your own flags are saved in `profile/focus.json`, which is personal and not committed.
+
+The bank grows from your sessions. When a follow-up conversation shows a gap that no card covers, Claude proposes a card for it. When a card is unclear or packs two ideas, Claude proposes a rewording or a split. Nothing is added or changed without your yes.
 
 ## Session size and the fast pass
 

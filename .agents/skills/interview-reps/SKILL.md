@@ -4,8 +4,8 @@ description: >-
   Daily interview practice session: theory cards, OOP exercises and pattern
   problems, with spaced repetition, a streak and code review. Use when the user
   says "daily practice", "today's session", "let's practise", asks for their
-  streak or progress, wants to add tasks or import Anki cards, or wants to
-  change the practice tool itself.
+  streak or progress, wants to add tasks, make, refine or split a card, import
+  Anki cards, or wants to change the practice tool itself.
 argument-hint: "[daily | progress | add | anki | triage | develop]"
 ---
 
@@ -22,9 +22,11 @@ Find the project root: walk up from this file to the directory that contains bot
 |---|---|
 | empty, `daily`, "daily practice", "today" | `modes/daily.md` |
 | `progress`, "streak", "how am I doing" | `modes/progress.md` |
-| `add`, "new tasks", "make a variant" | `modes/add.md` |
+| `add`, "new tasks", "make a variant", "make a card", "refine or split a card" | `modes/add.md` |
 | `anki`, "import my cards" | `modes/anki.md` |
 | `triage`, "fast pass", "I know most of these cards" | `modes/triage.md` |
 | `develop`, anything about changing the tool | `modes/develop.md` |
 
 The hard rules in `AGENTS.md` apply in every mode: the script decides what is due, no solutions before an attempt, the learner writes the code, and nothing is recorded without their agreement.
+
+The card bank grows from the sessions. In any mode, when a conversation shows a gap that no card covers, or a card turns out to need rewording or splitting, propose the card or the fix and make it only on a yes. The details are in `modes/_tutor.md` and `modes/add.md`.

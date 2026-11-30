@@ -17,6 +17,7 @@ Add --json to today / progress for machine-readable output.
 """
 import argparse
 from collections import Counter
+import hashlib
 import json
 import os
 import shutil
@@ -145,6 +146,11 @@ def group(task):
     return task.get("topic") or task.get("pattern") or task["type"]
 
 
+def daily_rank(task_id, day):
+    """A place in line that is the same all day and different the next day."""
+    return hashlib.sha256(f"{day.isoformat()}:{task_id}".encode()).hexdigest()
+
+
 def pick_session(tasks, progress, day):
     by_type = {name: [t for t in tasks if t["type"] == name] for name in TYPES}
     chosen = set()
@@ -158,11 +164,13 @@ def pick_session(tasks, progress, day):
         return sorted(pool, key=lambda t: (progress[t["id"]]["due"], t["_order"]))
 
     def fresh(kind):
-        """Tasks never done, in curriculum order. Theory cards: heaviest topic first."""
+        """Tasks never done, in curriculum order. Theory cards: heaviest topic first, reshuffled daily."""
         pool = [t for t in by_type[kind] if t["id"] not in progress and t["id"] not in chosen]
         if kind == "theory":
-            # Cards marked weak in the fast pass first, then the heaviest topic.
-            return sorted(pool, key=lambda t: (t["id"] not in weak, -t["_weight"], t["_order"]))
+            # Cards marked weak in the fast pass first, then the heaviest topic. Inside a topic weight the
+            # order changes every day, so a card that was listed but not answered does not keep its place.
+            return sorted(pool, key=lambda t: (t["id"] not in weak, -t["_weight"],
+                                               "" if t["id"] in weak else daily_rank(t["id"], day), t["_order"]))
         if kind == "pattern":
             # Rotate through the topics, so matrix, hash map, ML coding ... take turns.
             done = Counter(group(t) for t in by_type[kind] if t["id"] in progress)
@@ -181,14 +189,17 @@ def pick_session(tasks, progress, day):
 
     session = {"date": day.isoformat(), "warmup": [], "theory": [], "main": [], "redo": [], "case": []}
 
-    # Warm-up: a review if one is due, otherwise the next new snippet.
-    session["warmup"] = [t["id"] for t in (take(reviews("warmup")) or take(fresh("warmup")))]
+    # Warm-up: one that went wrong and is due again, otherwise the next new snippet.
+    # A clean one comes back only when there is no new snippet left.
+    wrong = [t for t in reviews("warmup") if progress[t["id"]]["last_result"] != "clean"]
+    session["warmup"] = [t["id"] for t in (take(wrong) or take(fresh("warmup")) or take(reviews("warmup")))]
 
     # Theory: up to THEORY_REVIEWS reviews, filled with new cards, then more reviews if short.
-    cards = take(reviews("theory"), size["theory_reviews"])
-    cards += take(fresh("theory"), size["theory_per_day"] - len(cards))
-    cards += take(reviews("theory"), size["theory_per_day"] - len(cards))
-    session["theory"] = [t["id"] for t in cards]
+    # The day opens with a new card; the reviews follow it.
+    due = take(reviews("theory"), size["theory_reviews"])
+    new = take(fresh("theory"), size["theory_per_day"] - len(due))
+    more = take(reviews("theory"), size["theory_per_day"] - len(due) - len(new))
+    session["theory"] = [t["id"] for t in new[:1] + due + new[1:] + more]
 
     # Main task: new material of today's type; fall back to other types, then to reviews.
     plan = WEEK_PLAN[day.weekday()]

@@ -59,7 +59,23 @@ For every theory card, case card and spoken question, the first sentence must be
 
 Tasks with `"kind": "explain"` have no tests. Show the README (it contains the code). The learner must not run the code. They state the output first, then answer the questions in the chat. Compare with the task's `answers` field, which you never show before their attempt. `clean` needs the right output and the right reasons without hints.
 
+## Cards from the conversation
+
+Follow-up questions show what the learner doesn't know yet. When a conversation shows a gap that no card covers, propose one card for it.
+
+- Propose it once the current item is closed, not in the middle of an explanation.
+- Show the front and the back you would add. One idea per card. The front asks for everything the back says.
+- Add it only on a yes. On a no, or no answer, drop it and don't ask again for the same gap.
+- How to add it: `modes/add.md`, "Cards".
+
+## Refining cards
+
+When a card packs two ideas, is unclear or wrong, or its back answers more than its front asks, propose the fix once the card is closed. Show the card before and after.
+
+- Change it only on a yes.
+- How to reword, split or drop a card: `modes/add.md`, "Cards".
+
 ## Anki export
 
-When a card or task goes wrong, offer to append a card to `anki/new-cards.csv`:
+Only when the learner asks for it: append a card to `anki/new-cards.csv`,
 one line, `Front;Back`, no semicolons inside the text, symbols spelled out by name.

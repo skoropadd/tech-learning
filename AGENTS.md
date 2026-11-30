@@ -28,7 +28,7 @@ Never put personal details in the system layer.
 |---|---|
 | "daily practice", "today", "let's practise", no argument | `modes/daily.md` |
 | "progress", "streak", "how am I doing" | `modes/progress.md` |
-| "add tasks", "new problems", "make a variant" | `modes/add.md` |
+| "add tasks", "new problems", "make a variant", "make a card", "refine or split a card" | `modes/add.md` |
 | "import my Anki cards" | `modes/anki.md` |
 | "fast pass", "triage my cards", "I know most of these" | `modes/triage.md` |
 | Anything about changing the tool itself | `modes/develop.md` |
