@@ -39,7 +39,7 @@
   "type": "theory",
   "title": "Inside a classmethod, why write `cls.x` rather than `MyClass.x`?",
   "front": "Inside a classmethod, why write `cls.x` rather than `MyClass.x`?",
-  "back": "`cls` is whichever class called the method, so it follows subclasses:\nclass Branch(Library): books_available = 50\nBranch.lend_books(10)\n# cls.books_available → touches Branch's 50 ✓\n# Library.books_available → touches Library's 100 ✗\nHardcoding works until someone subclasses. Also: a static method that reaches for `MyClass.something` should probably have been a classmethod.",
+  "back": "`cls` is whichever class called the method, so it follows subclasses:\nclass Branch(Library): books_available = 50\nBranch.lend_books(10)\n# cls.books_available → touches Branch's 50 ✓\n# Library.books_available → touches Library's 100 ✗\nHardcoding works until someone subclasses.",
   "track": "python",
   "topic": "oop",
   "status": "active",

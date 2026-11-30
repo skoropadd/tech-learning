@@ -33,7 +33,7 @@
     "id": "th_03",
     "type": "theory",
     "title": "What goes wrong with a mutable default argument, e.g. def add(x, items",
-    "front": "What goes wrong with a mutable default argument, e.g. def add(x, items=[])?",
+    "front": "What goes wrong with a mutable default argument, e.g. def add(x, items=[]), and how do you fix it?",
     "back": "The default list is created once, when the function is defined, and shared by every call. Items pile up across calls. Fix: items=None, then `if items is None: items = []` inside.",
     "tags": [
       "python"
@@ -273,7 +273,20 @@
     "type": "theory",
     "title": "Time complexity of: dict lookup, `x in list`, sorting, and a nested lo",
     "front": "Time complexity of: dict lookup, `x in list`, sorting, and a nested loop over an n-by-m grid",
-    "back": "Dict or set lookup: O(1) on average. `x in list`: O(n). Sorting: O(n log n). Nested loop over a grid: O(n x m). Summing each h-by-w window from scratch: O(n m h w); a 2D prefix-sum table makes each window O(1).",
+    "back": "Dict or set lookup: O(1) on average. `x in list`: O(n). Sorting: O(n log n). Nested loop over a grid: O(n x m).",
+    "tags": [
+      "python"
+    ],
+    "topic": "python-basics",
+    "track": "python",
+    "status": "active"
+  },
+  {
+    "id": "th_20b",
+    "type": "theory",
+    "title": "Summing every h-by-w window of an n-by-m grid: what does it cost from",
+    "front": "Summing every h-by-w window of an n-by-m grid: what does it cost from scratch, and what makes each window O(1)?",
+    "back": "From scratch: O(n m h w). A 2D prefix-sum table makes each window O(1).",
     "tags": [
       "python"
     ],
