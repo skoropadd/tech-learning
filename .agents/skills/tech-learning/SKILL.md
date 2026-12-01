@@ -7,9 +7,10 @@ description: >-
   the user says "daily practice", "today's session", "let's practise", asks for
   their streak or progress, wants a deep dive into a topic, wants to save
   something to learn later or sort their learning backlog, wants a problem they
-  solved elsewhere to count, wants to add tasks, make, refine or split a card,
-  import Anki cards, or wants to change the tool itself.
-argument-hint: "[daily | progress | study | backlog | add | anki | triage | develop]"
+  solved elsewhere to count, wants to set up a course of their own or change
+  the days or the shape of their sessions, wants to add tasks, make, refine or
+  split a card, import Anki cards, or wants to change the tool itself.
+argument-hint: "[daily | progress | study | backlog | setup | add | anki | triage | develop]"
 ---
 
 # tech-learning: router

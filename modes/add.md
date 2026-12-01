@@ -5,6 +5,7 @@ Tasks live in `tasks/*.json`. Files load in name order, and list order is the or
 ## Fields
 
 - Every task: `id` (unique), `type` (`warmup`, `theory`, `oop`, `debug`, `pattern`, `case` or `unit`), `title`.
+- `course`: only for an item that belongs to another course than the one the tool ships with (`modes/setup.md`).
 - `warmup`: `prompt`, `expect`.
 - `theory` and `case`: `front`, `back`, optional `tags`.
 - `oop` and `debug`: `readme`, `starter`, `test`, `solution` (paths from the repo root).

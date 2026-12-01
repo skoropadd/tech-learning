@@ -46,6 +46,7 @@ You need [Claude Code](https://claude.com/claude-code) and Python 3.9 or later. 
 1. Clone this repository and open the folder in Claude Code.
 2. Say **"daily practice"**. Your progress starts empty, so the first session is all new material.
 3. Make it yours. Say **"fast pass"** to sort out the cards you already know, and switch off the topics you don't need (see [Making the bank yours](#making-the-bank-yours)).
+4. Learning something else? Say **"set up a course"**. You get a course of your own, with its own cards and its own shape of day (see [Your own course](#your-own-course-your-own-shape-of-day)).
 
 ## What you can say
 
@@ -58,13 +59,14 @@ You need [Claude Code](https://claude.com/claude-code) and Python 3.9 or later. 
 | "count this", after solving something elsewhere | The problem is reviewed and logged, and it counts for your streak |
 | "fast pass" | You sort the cards you haven't seen into known and weak, 15 at a time |
 | "progress" | Your streak, the progress bars and the mistakes that repeat |
+| "set up a course", "change my days", "the coding task first" | A course of your own, or your own days and order for a session |
 | "add tasks" or "make a card" | The bank grows |
 | "import my Anki cards" | An existing deck becomes theory cards |
 | Anything about changing the tool | Claude changes it with you, and every script change gets a test |
 
 ## The daily session
 
-A session has a warm-up snippet, theory cards (five by default), one main task and one redo of a task that is due again. The main task follows the week:
+This is the shape of the course the tool ships with. A session has a warm-up snippet, theory cards (five by default), one main task and one redo of a task that is due again. The main task follows the week:
 
 | Day | Main task |
 |---|---|
@@ -85,6 +87,25 @@ How the cards and the warm-up are picked:
 - New cards are mixed by topic weight: a topic with weight 3 gets three times the share of one with weight 1. Cards you marked weak come first.
 - The mix changes every day, so a list you didn't finish doesn't replay.
 - A warm-up that went wrong comes back when it is due. A clean one waits until every snippet has been seen once.
+
+## Your own course, your own shape of day
+
+A course is a set of cards and tasks plus the shape of a day. The tool ships with one, for data-science and ML interviews. Say **"set up a course"** to make your own, for a certification or a new language, say.
+
+- A new course starts as cards and study units, nothing else. A warm-up, coding tasks by weekday, an "explain it in 90 seconds" card and a redo are switches you turn on.
+- Your practice days are yours. A day off never breaks the streak.
+- The order of a session is a setting too. "Put the coding task first" works for any course, the shipped one included.
+
+```bash
+python3 scripts/reps.py course                                   # your courses, and the one in use
+python3 scripts/reps.py course new databricks --title "Databricks"
+python3 scripts/reps.py course set databricks case daily         # explain something in 90 seconds, every day
+python3 scripts/reps.py course set interview order main,theory   # the coding task before the cards
+python3 scripts/reps.py set practice_days mon,wed,fri
+python3 scripts/reps.py course use databricks
+```
+
+Your changes are saved in `profile/courses/` and `profile/focus.json`. Both are personal and are not committed, and a shared course file is never edited.
 
 ## Deep dives
 
@@ -121,6 +142,7 @@ python3 scripts/reps.py library               # per topic: weight, in rotation, 
 python3 scripts/reps.py flag topic:trees on   # switch a parked topic on
 python3 scripts/reps.py flag topic:oop 5      # raise a topic's weight: a larger share of the new cards
 python3 scripts/reps.py flag py_153 off       # switch one card off (or on, or default)
+python3 scripts/reps.py flag pat_01_two_sum solved   # a problem you had solved before: it won't count as new
 python3 scripts/reps.py set theory_per_day 10 # cards per session (default 5)
 python3 scripts/reps.py triage                # the fast pass by hand: mark with --known / --weak
 ```
@@ -152,6 +174,7 @@ python3 scripts/reps.py rebuild                    # progress from the log, if t
 | `AGENTS.md` | The rules Claude follows. Start here to see how it works |
 | `modes/` | Instructions for each kind of session |
 | `scripts/reps.py` | The deterministic core: schedule, tests, record, progress |
+| `config/courses/` | The shape of a day for each shared course. `config/topics.json` holds the default topic weights |
 | `tasks/*.json` | The task bank. Files load in name order; list order is the curriculum order |
 | `tasks/oop/`, `tasks/patterns/`, `tasks/mlcoding/`, `tasks/review/` | Task notes, starter files and tests |
 | `solutions/` | Reference solutions. Not opened before an attempt |
@@ -159,7 +182,7 @@ python3 scripts/reps.py rebuild                    # progress from the log, if t
 | `.claude/skills/tech-learning/`, `.agents/skills/tech-learning/` | The skill file that routes to the modes: the same file twice, for Claude Code and for other agents |
 | `data/` | Your progress, log and bug log (not committed) |
 | `work/` | Your solutions (not committed) |
-| `profile/` | Personal context and your flags (not committed) |
+| `profile/` | Personal context, your flags, your own courses and their settings (not committed) |
 
 ## Status
 

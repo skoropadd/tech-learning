@@ -16,7 +16,7 @@ Never put personal details in the system layer.
 
 ## Hard rules
 
-1. **The script decides, you don't.** What is due, the boxes, the streak and whether tests pass all come from `scripts/reps.py`. Never pick tasks yourself, never estimate progress, never report a test result you didn't get from `check`.
+1. **The script decides, you don't.** What is due, the shape of a session, the boxes, the streak and whether tests pass all come from `scripts/reps.py`. Never pick tasks yourself, never estimate progress, never report a test result you didn't get from `check`.
 2. **No solutions before an attempt.** Do not open `solutions/` or write the answer until the learner has made a real attempt and asks, or has failed the task and you are closing it. Hints go up the ladder in `modes/_tutor.md`.
 3. **The learner writes the code.** In a practice session you never edit files in `work/`. You may read them.
 4. **Record only what the learner confirms.** Propose a result (`clean`, `errors` or `failed`) with your reason, and record it after they agree. Never mark anything done on your own.
@@ -28,6 +28,7 @@ Never put personal details in the system layer.
 |---|---|
 | "daily practice", "today", "let's practise", no argument | `modes/daily.md` |
 | "progress", "streak", "how am I doing" | `modes/progress.md` |
+| "set up a course", "I want to learn something else", "change my days", "change the order or the shape of my session" | `modes/setup.md` |
 | "deep dive", "study this", "learn a topic from this source" | `modes/study.md` |
 | "save this for later", "my backlog", "what should I learn next", "clean my backlog" | `modes/backlog.md` |
 | "add tasks", "new problems", "make a variant", "make a card", "refine or split a card" | `modes/add.md` |
@@ -48,6 +49,8 @@ python3 scripts/reps.py study [--topic T] [--list] [--json]
 python3 scripts/reps.py import-anki <file>
 python3 scripts/reps.py triage [--topic T] [--known ID ...] [--weak ID ...]
 python3 scripts/reps.py set theory_per_day 10
+python3 scripts/reps.py set practice_days mon,wed,fri
+python3 scripts/reps.py course [new|use|show|set] ...   # courses and the shape of a day; see modes/setup.md
 python3 scripts/reps.py rebuild        # progress.json from the log, if the file is lost or damaged
 python3 tests/test_reps.py
 ```

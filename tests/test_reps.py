@@ -334,10 +334,10 @@ OWN_BANK = [
 ]
 
 
-def own_bank(tmp):
+def own_bank(tmp, tasks=None):
     bank = Path(tmp) / "tasks"
     bank.mkdir()
-    (bank / "10_bank.json").write_text(json.dumps(OWN_BANK), encoding="utf-8")
+    (bank / "10_bank.json").write_text(json.dumps(tasks or OWN_BANK), encoding="utf-8")
 
 
 def test_study_gives_units_in_order_and_brings_back_what_went_wrong():
@@ -378,6 +378,83 @@ def test_units_stay_out_of_the_daily_session_and_get_a_progress_bar():
         pillars = today["progress"]["pillars"]
         assert pillars["Study"]["total"] == 4 and pillars["Fluency"]["total"] == 1
         assert "OOP" not in pillars                       # a pillar with nothing in it is not shown
+
+
+COURSE_BANK = [
+    {"id": "db_u1", "type": "unit", "title": "Lakehouse", "topic": "db-arch", "course": "databricks", "goals": ["say what it is"]},
+    {"id": "db_u2", "type": "unit", "title": "Catalog", "topic": "db-arch", "course": "databricks", "goals": ["say what it governs"]},
+    {"id": "db_c1", "type": "theory", "title": "Card 1", "front": "Q1", "back": "A1", "topic": "db-arch", "course": "databricks"},
+    {"id": "db_c2", "type": "theory", "title": "Card 2", "front": "Q2", "back": "A2", "topic": "db-arch", "course": "databricks"},
+    {"id": "db_k1", "type": "case", "title": "Explain", "front": "Explain it in 90 seconds", "back": "...", "course": "databricks"},
+    {"id": "card_1", "type": "theory", "title": "A card", "front": "Q", "back": "A", "topic": "rag"},
+    {"id": "snip_1", "type": "warmup", "title": "A snippet", "prompt": "p", "expect": "e"},
+]
+
+
+def test_a_course_of_your_own_has_its_own_shape_and_its_own_content():
+    with tempfile.TemporaryDirectory() as tmp:
+        own_bank(tmp, COURSE_BANK)
+
+        def today(day, *more):
+            out = json.loads(reps(tmp, "today", "--json", "--date", day, *more).stdout)
+            return out["course"], {slot: [t["id"] for t in items] for slot, items in out["session"].items()}
+
+        assert reps(tmp, "course", "new", "databricks", "--title", "Databricks").returncode == 0
+        _, mine = today("2026-12-01", "--course", "databricks")
+        assert mine["warmup"] == [] and mine["main"] == ["db_u1"] and mine["case"] == []   # units and cards only
+        assert sorted(mine["theory"]) == ["db_c1", "db_c2"]
+        course, default = today("2026-12-01")
+        assert course == "interview" and default["warmup"] == ["snip_1"] and default["theory"] == ["card_1"]
+        assert reps(tmp, "course", "set", "databricks", "case", "daily").returncode == 0
+        assert today("2026-12-01", "--course", "databricks")[1]["case"] == ["db_k1"]
+        reps(tmp, "record", "db_u1", "clean", "--date", "2026-12-01")
+        assert today("2026-12-02", "--course", "databricks")[1]["main"] == ["db_u2"]         # the next unit
+        assert reps(tmp, "course", "use", "databricks").returncode == 0
+        assert today("2026-12-02")[0] == "databricks"                                       # now the one in use
+        report = json.loads(reps(tmp, "progress", "--json", "--date", "2026-12-02").stdout)
+        assert list(report["pillars"]) == ["Cards", "Units"] and report["pattern_readiness"] is None
+        assert reps(tmp, "course", "set", "databricks", "cards_per_day", "0").returncode != 0
+        assert reps(tmp, "today", "--course", "nope").returncode != 0
+        assert reps(tmp, "course", "new", "databricks").returncode != 0                     # it exists already
+
+
+def test_the_order_of_a_session_is_your_own_setting():
+    shared = ROOT / "config" / "courses" / "interview.json"
+    before = shared.read_text(encoding="utf-8")
+    with tempfile.TemporaryDirectory() as tmp:
+        assert list(session(tmp, "2026-12-01")["session"]) == ["warmup", "theory", "main", "redo", "case"]
+        assert reps(tmp, "course", "set", "interview", "order", "main,warmup").returncode == 0
+        assert list(session(tmp, "2026-12-01")["session"])[:3] == ["main", "warmup", "theory"]
+        assert (Path(tmp) / "profile" / "courses" / "interview.json").exists()               # your own copy
+    assert shared.read_text(encoding="utf-8") == before                                     # the shared one is untouched
+
+
+def test_practice_days_decide_what_breaks_the_streak():
+    with tempfile.TemporaryDirectory() as tmp:
+        for day in ("2026-11-30", "2026-12-02", "2026-12-04"):                              # Mon, Wed, Fri
+            reps(tmp, "record", "warm_01", "clean", "--date", day)
+        streak = lambda: json.loads(reps(tmp, "progress", "--json", "--date", "2026-12-04").stdout)["streak"]
+        assert streak() == 1                                                                # Thursday was missed
+        assert reps(tmp, "set", "practice_days", "mon,wed,fri").returncode == 0
+        assert streak() == 3                                                                # now it was a day off
+        assert "this week: 3/3 days" in reps(tmp, "progress", "--date", "2026-12-04").stdout
+        assert reps(tmp, "set", "practice_days", "someday").returncode != 0
+
+
+def test_what_you_solved_before_is_personal_and_decides_the_leetcode_goal():
+    for path in sorted((ROOT / "tasks").glob("*.json")):                                    # nobody's history
+        if not path.name.endswith("_personal.json"):                                        # in the shared bank
+            assert "solved_before" not in path.read_text(encoding="utf-8"), path.name
+            assert "new_on_leetcode" not in path.read_text(encoding="utf-8"), path.name
+    with tempfile.TemporaryDirectory() as tmp:
+        reps(tmp, "set", "leetcode_target", "300")
+        reps(tmp, "record", "pat_01_two_sum", "clean", "--date", "2026-12-01")
+        solved_here = lambda: json.loads(reps(tmp, "progress", "--json", "--date", "2026-12-01").stdout)["leetcode_goal"]["solved_here"]
+        assert solved_here() == 1                                                           # a LeetCode problem counts
+        assert reps(tmp, "flag", "pat_01_two_sum", "solved").returncode == 0
+        assert solved_here() == 0                                                           # unless you had solved it before
+        assert reps(tmp, "flag", "pat_01_two_sum", "new").returncode == 0
+        assert solved_here() == 1
 
 
 run(globals())

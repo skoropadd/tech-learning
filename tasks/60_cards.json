@@ -3205,7 +3205,7 @@
   "topic": "sql",
   "status": "parked",
   "source": "ML Breadth",
-  "note": "SQL; never a reason for a no"
+  "note": "SQL; outside the scope of this bank"
  },
  {
   "id": "st_031",
@@ -3217,7 +3217,7 @@
   "topic": "sql",
   "status": "parked",
   "source": "ML Breadth",
-  "note": "SQL; never a reason for a no"
+  "note": "SQL; outside the scope of this bank"
  },
  {
   "id": "st_032",
@@ -3321,7 +3321,7 @@
   "topic": "sql",
   "status": "parked",
   "source": "ML Breadth",
-  "note": "SQL; never a reason for a no"
+  "note": "SQL; outside the scope of this bank"
  },
  {
   "id": "st_041",
@@ -4265,7 +4265,7 @@
   "topic": "sql",
   "status": "off",
   "source": "ML Breadth",
-  "note": "SQL one-liner; SQL was never a reason"
+  "note": "SQL one-liner; outside the scope of this bank"
  },
  {
   "id": "st_124",
@@ -4489,7 +4489,7 @@
   "topic": "sql",
   "status": "parked",
   "source": "ML Breadth",
-  "note": "SQL; never a reason for a no"
+  "note": "SQL; outside the scope of this bank"
  },
  {
   "id": "st_144",

@@ -1,0 +1,17 @@
+{
+  "title": "Data-science and ML interviews",
+  "cards_per_day": 5,
+  "warmup": true,
+  "main": "week",
+  "week": {"mon": "pattern", "tue": "oop", "wed": "pattern", "thu": "debug", "fri": "pattern", "sat": "free", "sun": "free"},
+  "redo": true,
+  "case": "fri",
+  "order": ["warmup", "theory", "main", "redo", "case"],
+  "pillars": {
+    "Theory": ["theory", "case"],
+    "OOP": ["oop", "debug"],
+    "Problems": ["pattern"],
+    "Fluency": ["warmup"],
+    "Study": ["unit"]
+  }
+}

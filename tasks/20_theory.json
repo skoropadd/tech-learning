@@ -12,7 +12,7 @@
     "track": "python",
     "status": "off",
     "merged_into": "py_153",
-    "note": "your own card covers this"
+    "note": "covered by py_153, which is kept"
   },
   {
     "id": "th_02",
@@ -27,7 +27,7 @@
     "track": "python",
     "status": "off",
     "merged_into": "py_151",
-    "note": "your own card covers this"
+    "note": "covered by py_151, which is kept"
   },
   {
     "id": "th_03",
@@ -55,7 +55,7 @@
     "track": "python",
     "status": "off",
     "merged_into": "py_215",
-    "note": "your own card covers this"
+    "note": "covered by py_215, which is kept"
   },
   {
     "id": "th_05",
@@ -70,7 +70,7 @@
     "track": "python",
     "status": "off",
     "merged_into": "py_105",
-    "note": "your own card covers this"
+    "note": "covered by py_105, which is kept"
   },
   {
     "id": "th_06",
@@ -85,7 +85,7 @@
     "track": "python",
     "status": "off",
     "merged_into": "py_150",
-    "note": "your own card covers this"
+    "note": "covered by py_150, which is kept"
   },
   {
     "id": "th_07",
@@ -100,7 +100,7 @@
     "track": "python",
     "status": "off",
     "merged_into": "py_075",
-    "note": "your own card covers this"
+    "note": "covered by py_075, which is kept"
   },
   {
     "id": "th_08",
@@ -128,7 +128,7 @@
     "track": "stats",
     "status": "off",
     "merged_into": "st_000",
-    "note": "your own card covers this"
+    "note": "covered by st_000, which is kept"
   },
   {
     "id": "th_10",
@@ -156,7 +156,7 @@
     "track": "ml",
     "status": "off",
     "merged_into": "st_054",
-    "note": "your own card covers this"
+    "note": "covered by st_054, which is kept"
   },
   {
     "id": "th_12",
@@ -171,7 +171,7 @@
     "track": "stats",
     "status": "off",
     "merged_into": "st_085",
-    "note": "your own card covers this"
+    "note": "covered by st_085, which is kept"
   },
   {
     "id": "th_13",
@@ -225,7 +225,7 @@
     "track": "ml",
     "status": "off",
     "merged_into": "st_149",
-    "note": "your own card covers this"
+    "note": "covered by st_149, which is kept"
   },
   {
     "id": "th_17",
@@ -266,7 +266,7 @@
     "track": "stats",
     "status": "off",
     "merged_into": "st_092",
-    "note": "your own card covers this"
+    "note": "covered by st_092, which is kept"
   },
   {
     "id": "th_20",

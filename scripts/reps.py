@@ -13,7 +13,8 @@ progress. Standard library only, so it runs on any Python 3.9+.
     python3 scripts/reps.py study --topic <name> # deep dives: the next unit of a topic
     python3 scripts/reps.py library              # what is in the rotation, per topic
     python3 scripts/reps.py flag <id|topic:name> on|off   # personal flags (profile/focus.json)
-    python3 scripts/reps.py set theory_per_day 10         # session size and goals
+    python3 scripts/reps.py set theory_per_day 10         # session size, goals, practice days
+    python3 scripts/reps.py course               # courses: your own subject with its own shape of day
     python3 scripts/reps.py triage               # the fast pass: mark unseen cards --known or --weak
     python3 scripts/reps.py import-anki <file>   # turn an Anki text export into theory cards
     python3 scripts/reps.py rebuild              # rebuild progress from the log, if the file is lost or damaged
@@ -51,22 +52,35 @@ MASTERED_BOX = 4
 # A check that runs longer than this is stopped: most likely a loop that never ends.
 CHECK_SECONDS = int(os.environ.get("REPS_CHECK_SECONDS", 60))
 
-# The main coding task by weekday (Monday = 0).
-WEEK_PLAN = {0: "pattern", 1: "oop", 2: "pattern", 3: "debug", 4: "pattern", 5: "free", 6: "free"}
-CASE_DAY = 4            # one case card on Fridays
-THEORY_PER_DAY = 5      # default; override with: reps.py set theory_per_day 10
+THEORY_PER_DAY = 5      # cards per session, unless the course or you say otherwise
                         # reviews take at most 60% of those, unless you set theory_reviews
 
 TYPES = ("warmup", "theory", "oop", "debug", "pattern", "case", "unit")
 CODING = ("warmup", "oop", "debug", "pattern")
 RESULTS = ("clean", "errors", "failed")
-PILLARS = {
-    "Theory": ("theory", "case"),
-    "OOP": ("oop", "debug"),
-    "Problems": ("pattern",),
-    "Fluency": ("warmup",),
-    "Study": ("unit",),        # deep-dive units: never in the daily session, see cmd_study
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+SLOTS = ("warmup", "theory", "main", "redo", "case")
+
+# A course is a set of tasks plus the shape of a day: which parts a session has and what goes in them.
+# Shared courses live in config/courses/, your own in profile/courses/. A task with no "course" field
+# belongs to the default course.
+COURSES = ROOT / "config" / "courses"
+MY_COURSES = PROFILE / "courses"
+DEFAULT_COURSE = "interview"
+# What a new course looks like until its owner says otherwise: cards and study units, nothing else.
+NEW_COURSE = {
+    "title": "",
+    "cards_per_day": THEORY_PER_DAY,
+    "warmup": False,            # a short snippet to type before the cards
+    "main": "units",            # "units": the next study unit | "week": by weekday, see "week" | "none"
+    "week": {},                 # weekday -> pattern | oop | debug | free | unit | none
+    "redo": False,              # one coding task that is due again
+    "case": "off",              # an "explain it in 90 seconds" card: "off", "daily" or a weekday
+    "order": list(SLOTS),       # the order the parts of a session come in
+    "pillars": {"Cards": ["theory", "case"], "Units": ["unit"]},
 }
+MAIN_FALLBACK = {"pattern": ["pattern", "oop", "debug"], "oop": ["oop", "debug", "pattern"],
+                 "debug": ["debug", "oop", "pattern"], "free": ["pattern", "oop", "debug"]}
 
 
 # ---------- loading and saving ----------
@@ -77,7 +91,12 @@ def load_focus():
     focus = load_json(FOCUS, {})
     personal = focus.get("topics", {})
     weights.update(personal)
-    return weights, personal, focus.get("cards", {})
+    return weights, personal, focus.get("cards", {}), set(focus.get("solved_before", []))
+
+
+def new_on_leetcode(task):
+    """A LeetCode problem you had not solved before you started here: it counts toward a LeetCode goal."""
+    return "leetcode.com" in task.get("url", "") and not task.get("_solved_before")
 
 
 def in_rotation(item, weights, personal, card_flags):
@@ -99,7 +118,7 @@ def load_tasks(include_all=False):
     """Tasks from tasks/*.json, in file order then list order. Only tasks in rotation unless include_all."""
     tasks = []
     seen = set()
-    weights, personal, card_flags = load_focus()
+    weights, personal, card_flags, solved_before = load_focus()
     for path in sorted(TASKS_DIR.glob("*.json")):
         for item in json.loads(path.read_text(encoding="utf-8")):
             if item["type"] not in TYPES:
@@ -110,6 +129,7 @@ def load_tasks(include_all=False):
             item["_order"] = len(seen)
             item["_weight"] = weights.get(item.get("topic"), 1)
             item["_in"] = in_rotation(item, weights, personal, card_flags)
+            item["_solved_before"] = item["id"] in solved_before
             if item["_in"] or include_all:
                 tasks.append(item)
     return tasks
@@ -162,6 +182,45 @@ def today_date(args):
     return date.fromisoformat(args.date) if getattr(args, "date", None) else date.today()
 
 
+# ---------- courses ----------
+
+def course_names():
+    found = {path.stem for folder in (COURSES, MY_COURSES) if folder.exists() for path in folder.glob("*.json")}
+    return sorted(found | {DEFAULT_COURSE})
+
+
+def load_recipe(course):
+    """The shape of a day for a course. Your own file wins over a shared one; a missing key takes its default."""
+    for folder in (MY_COURSES, COURSES):
+        path = folder / f"{course}.json"
+        if path.exists():
+            recipe = dict(NEW_COURSE, **load_json(path, {}))
+            recipe["order"] = [s for s in recipe["order"] if s in SLOTS] + [s for s in SLOTS if s not in recipe["order"]]
+            recipe["name"] = course
+            return recipe
+    sys.exit(f"No course called {course!r}. Courses: {', '.join(course_names())}. "
+             f"Make one with: python3 scripts/reps.py course new {course}")
+
+
+def active_course(args=None):
+    """The course a command works on: --course, else the one chosen with `course use`, else the default."""
+    return getattr(args, "course", None) or load_json(FOCUS, {}).get("course") or DEFAULT_COURSE
+
+
+def in_course(tasks, course):
+    return [t for t in tasks if t.get("course", DEFAULT_COURSE) == course]
+
+
+def today_file(course):
+    return TODAY if course == DEFAULT_COURSE else DATA / f"today.{course}.json"
+
+
+def practice_days():
+    """The weekdays you practise on. A missed day breaks the streak only if it is one of these."""
+    chosen = load_json(FOCUS, {}).get("settings", {}).get("practice_days")
+    return [d for d in WEEKDAYS if d in chosen] if chosen else list(WEEKDAYS[:5])
+
+
 # ---------- scheduling ----------
 
 def is_due(task, progress, day):
@@ -169,10 +228,11 @@ def is_due(task, progress, day):
     return state is None or state["due"] <= day.isoformat()
 
 
-def settings():
-    """Session sizes: defaults overlaid with profile/focus.json -> settings."""
-    personal = load_json(FOCUS, {}).get("settings", {})
-    per_day = int(personal.get("theory_per_day", THEORY_PER_DAY))
+def settings(recipe):
+    """Session sizes. The course gives the number of cards; your own theory_per_day and theory_reviews
+    (reps.py set ...) apply to the default course."""
+    personal = load_json(FOCUS, {}).get("settings", {}) if recipe["name"] == DEFAULT_COURSE else {}
+    per_day = int(personal.get("theory_per_day", recipe["cards_per_day"]))
     reviews = int(personal.get("theory_reviews", max(1, round(per_day * 0.6))))
     return {"theory_per_day": per_day, "theory_reviews": min(reviews, per_day)}
 
@@ -191,17 +251,17 @@ def daily_share(task, day):
     return uniform ** (1.0 / weight)
 
 
-SLOTS = ("warmup", "theory", "main", "redo", "case")
-
-
-def pick_session(tasks, progress, day, keep=None):
-    """Today's session. `keep` holds, per slot, the items already done today: they stay in the session
-    and use up their places, so a re-pick in the middle of a day never hands out a second helping."""
+def pick_session(tasks, progress, day, keep=None, recipe=None):
+    """Today's session for one course: `tasks` are that course's tasks and `recipe` is the shape of its day.
+    `keep` holds, per slot, the items already done today: they stay in the session and use up their
+    places, so a re-pick in the middle of a day never hands out a second helping."""
+    recipe = recipe or load_recipe(DEFAULT_COURSE)
     keep = {slot: list((keep or {}).get(slot, [])) for slot in SLOTS}
     by_type = {name: [t for t in tasks if t["type"] == name] for name in TYPES}
     chosen = {task_id for ids in keep.values() for task_id in ids}
     weak = {card_id: place for place, card_id in enumerate(load_json(TRIAGE, {}).get("weak", []))}
-    size = settings()
+    size = settings(recipe)
+    weekday = WEEKDAYS[day.weekday()]
 
     def reviews(kind):
         """Seen tasks that are due again. What went wrong comes first, so it is not left waiting behind
@@ -224,7 +284,7 @@ def pick_session(tasks, progress, day, keep=None):
             done = Counter(group(t) for t in by_type[kind] if t["id"] in progress)
             rank, position = {}, Counter()
             # Within a topic: pinned tasks, then problems not solved before, then redos of old ones.
-            for t in sorted(pool, key=lambda t: (-t.get("priority", 0), t.get("solved_before", False), t["_order"])):
+            for t in sorted(pool, key=lambda t: (-t.get("priority", 0), t["_solved_before"], t["_order"])):
                 rank[t["id"]] = done[group(t)] + position[group(t)]
                 position[group(t)] += 1
             return sorted(pool, key=lambda t: (rank[t["id"]], -t["_weight"], t["_order"]))
@@ -239,7 +299,7 @@ def pick_session(tasks, progress, day, keep=None):
 
     # Warm-up: one that went wrong and is due again, otherwise the next new snippet.
     # A clean one comes back only when there is no new snippet left.
-    if not session["warmup"]:
+    if recipe["warmup"] and not session["warmup"]:
         wrong = [t for t in reviews("warmup") if progress[t["id"]]["last_result"] != "clean"]
         session["warmup"] = [t["id"] for t in (take(wrong) or take(fresh("warmup")) or take(reviews("warmup")))]
 
@@ -251,42 +311,45 @@ def pick_session(tasks, progress, day, keep=None):
     more = take(reviews("theory"), room - len(due) - len(new))
     session["theory"] += [t["id"] for t in new[:1] + due + new[1:] + more]
 
-    # Main task: new material of today's type; fall back to other types, then to reviews.
+    # Main task. In a study course it is the next unit. With a weekly plan it is new material of the
+    # day's type, falling back to other types and then to reviews.
     if not session["main"]:
-        plan = WEEK_PLAN[day.weekday()]
-        order = {"pattern": ["pattern", "oop", "debug"],
-                 "oop": ["oop", "debug", "pattern"],
-                 "debug": ["debug", "oop", "pattern"],
-                 "free": ["pattern", "oop", "debug"]}[plan]
+        plan = {"units": "unit", "week": recipe["week"].get(weekday, "none")}.get(recipe["main"], "none")
         main = []
-        for kind in order:
-            main = take(fresh(kind))
-            if main:
-                break
-        if not main:
+        if plan == "unit":
+            unit, _ = next_unit([u for u in by_type["unit"] if u["id"] not in chosen], progress, day)
+            main = take([unit]) if unit else []
+        else:
+            order = MAIN_FALLBACK.get(plan, [])
             for kind in order:
-                main = take(reviews(kind))
+                main = take(fresh(kind))
                 if main:
                     break
+            if not main:
+                for kind in order:
+                    main = take(reviews(kind))
+                    if main:
+                        break
         session["main"] = [t["id"] for t in main]
 
     # Redo: one coding task that is due again. Tasks that went wrong come first.
-    if not session["redo"]:
+    if recipe["redo"] and not session["redo"]:
         pool = [t for kind in ("pattern", "oop", "debug") for t in reviews(kind)]
         pool.sort(key=lambda t: (progress[t["id"]]["last_result"] == "clean", progress[t["id"]]["due"], t["_order"]))
         session["redo"] = [t["id"] for t in take(pool)]
 
-    if day.weekday() == CASE_DAY and not session["case"]:
+    if recipe["case"] in ("daily", weekday) and not session["case"]:
         # Like the warm-up: a case that went wrong and is due, then a new one, then a clean one.
         wrong = [t for t in reviews("case") if progress[t["id"]]["last_result"] != "clean"]
         session["case"] = [t["id"] for t in (take(wrong) or take(fresh("case")) or take(reviews("case")))]
     return session
 
 
-def get_session(tasks, progress, day, refresh=False):
+def get_session(tasks, progress, day, recipe, refresh=False):
     """The saved session for the day, or a new pick. A change of settings or flags marks the saved one
     stale: it is then picked again around what is already done. `refresh` asks for a whole new helping."""
-    saved = load_json(TODAY, None)
+    saved_in = today_file(recipe["name"])
+    saved = load_json(saved_in, None)
     same_day = bool(saved) and saved.get("date") == day.isoformat()
     if same_day and not refresh and not saved.get("stale"):
         return saved
@@ -294,29 +357,32 @@ def get_session(tasks, progress, day, refresh=False):
     if same_day and not refresh:
         done = {entry["id"] for entry in read_log() if entry["date"] == day.isoformat()}
         keep = {slot: [i for i in saved.get(slot, []) if i in done] for slot in SLOTS}
-    session = pick_session(tasks, progress, day, keep)
-    save_json(TODAY, session)
+    session = pick_session(tasks, progress, day, keep, recipe)
+    save_json(saved_in, session)
     return session
 
 
 def mark_session_stale():
-    """Settings or flags changed: today's saved session is picked again around what is already done."""
-    saved = load_json(TODAY, None)
-    if saved:
-        saved["stale"] = True
-        save_json(TODAY, saved)
+    """Settings or flags changed: today's saved sessions are picked again around what is already done."""
+    for path in (sorted(DATA.glob("today*.json")) if DATA.exists() else []):
+        saved = load_json(path, None)
+        if saved:
+            saved["stale"] = True
+            save_json(path, saved)
 
 
 # ---------- progress ----------
 
-def streaks(log, day):
-    """Current and longest streak. Weekends are optional: a missed Saturday or Sunday does not break it."""
+def streaks(log, day, days=None):
+    """Current and longest streak. Only a missed practice day breaks it: by default Monday to Friday,
+    so a missed Saturday or Sunday does not."""
+    days = days or practice_days()
     practised = {date.fromisoformat(entry["date"]) for entry in log}
     if not practised:
         return 0, 0
 
-    def is_weekend(d):
-        return d.weekday() >= 5
+    def is_weekend(d):                     # a day off: not one of your practice days
+        return WEEKDAYS[d.weekday()] not in days
 
     longest = run = 0
     cursor = min(practised)
@@ -346,12 +412,14 @@ def bar(done, total, width=20):
     return "[" + "#" * filled + "." * (width - filled) + "]"
 
 
-def progress_report(tasks, progress, log, day):
-    current, longest = streaks(log, day)
+def progress_report(tasks, progress, log, day, recipe=None):
+    recipe = recipe or load_recipe(DEFAULT_COURSE)
+    days = practice_days()
+    current, longest = streaks(log, day, days)
     week_start = day - timedelta(days=day.weekday())
     week_days = {entry["date"] for entry in log if entry["date"] >= week_start.isoformat()}
     pillars = {}
-    for name, kinds in PILLARS.items():
+    for name, kinds in recipe["pillars"].items():
         group = [t for t in tasks if t["type"] in kinds]
         if not group:
             continue                     # a pillar with nothing in it is not shown
@@ -359,31 +427,35 @@ def progress_report(tasks, progress, log, day):
         mastered = [t for t in seen if progress[t["id"]]["box"] >= MASTERED_BOX]
         pillars[name] = {"total": len(group), "seen": len(seen), "mastered": len(mastered)}
     last_patterns = [entry["result"] for entry in log if entry["type"] == "pattern"][-10:]
+    counts_problems = any("pattern" in kinds for kinds in recipe["pillars"].values())
     goal = load_json(FOCUS, {}).get("settings", {})
     leetcode_goal = None
     if "leetcode_target" in goal:
-        fresh_ids = {t["id"] for t in tasks if t.get("new_on_leetcode")}
+        fresh_ids = {t["id"] for t in tasks if new_on_leetcode(t)}
         solved = {entry["id"] for entry in log if entry["id"] in fresh_ids and entry["result"] in ("clean", "errors")}
         base = int(goal.get("leetcode_baseline", 0))
         leetcode_goal = {"baseline": base, "solved_here": len(solved), "total": base + len(solved),
                          "target": int(goal["leetcode_target"])}
     return {
-        "leetcode_goal": leetcode_goal,
+        "course": recipe["name"],
+        "leetcode_goal": leetcode_goal if counts_problems else None,
         "date": day.isoformat(),
         "streak": current,
         "longest_streak": longest,
         "days_this_week": len(week_days),
+        "practice_days": days,
         "practised_today": day.isoformat() in {entry["date"] for entry in log},
         "pillars": pillars,
-        "pattern_readiness": {"clean": last_patterns.count("clean"), "of": len(last_patterns), "target": 8},
+        "pattern_readiness": ({"clean": last_patterns.count("clean"), "of": len(last_patterns), "target": 8}
+                              if counts_problems else None),
         "total_reps": len(log),
         "outside": sum(1 for entry in log if entry.get("outside")),
     }
 
 
 def print_progress(report):
-    days = report["days_this_week"]
-    week = f"{days}/5 days" if days <= 5 else f"{days} days"          # a weekend day on top of the five
+    days, goal_days = report["days_this_week"], len(report["practice_days"])
+    week = f"{days}/{goal_days} days" if days <= goal_days else f"{days} days"      # an extra day on top
     print(f"Streak: {report['streak']} day(s)   longest: {report['longest_streak']}   "
           f"this week: {week}   total reps: {report['total_reps']}")
     for name, numbers in report["pillars"].items():
@@ -394,8 +466,9 @@ def print_progress(report):
         print(f"  LeetCode {bar(goal['total'], goal['target'])} {goal['total']}/{goal['target']} "
               f"({goal['baseline']} before + {goal['solved_here']} here)")
     ready = report["pattern_readiness"]
-    print(f"  Problem readiness: {ready['clean']}/{ready['of']} of the last pattern problems clean "
-          f"(target {ready['target']} of 10)")
+    if ready:
+        print(f"  Problem readiness: {ready['clean']}/{ready['of']} of the last pattern problems clean "
+              f"(target {ready['target']} of 10)")
     if report.get("outside"):
         print(f"  Outside practice: {report['outside']} logged (counted in the streak and the reps)")
 
@@ -403,26 +476,33 @@ def print_progress(report):
 # ---------- commands ----------
 
 def cmd_today(args):
+    recipe = load_recipe(active_course(args))
     tasks = load_tasks()
+    mine = in_course(tasks, recipe["name"])
     index = {t["id"]: t for t in tasks}
     progress = load_json(PROGRESS, {})
     day = today_date(args)
-    session = get_session(tasks, progress, day, refresh=args.refresh)
+    session = get_session(mine, progress, day, recipe, refresh=args.refresh)
     done_today = {entry["id"] for entry in read_log() if entry["date"] == day.isoformat()}
+    report = progress_report(mine, progress, read_log(), day, recipe)
     if args.json:
+        # The parts of the session, in the order this course wants them worked.
         full = {slot: [dict({k: v for k, v in index[i].items() if not k.startswith("_")},
-                            done=i in done_today, box=progress.get(i, {}).get("box", 0))
-                       for i in ids if i in index]
-                for slot, ids in session.items() if slot != "date"}
-        print(json.dumps({"date": session["date"], "session": full,
-                          "progress": progress_report(tasks, progress, read_log(), day)},
+                            done=i in done_today, box=progress.get(i, {}).get("box", 0),
+                            **({"new_on_leetcode": True} if new_on_leetcode(index[i]) else {}))
+                       for i in session.get(slot, []) if i in index]
+                for slot in recipe["order"]}
+        print(json.dumps({"date": session["date"], "course": recipe["name"], "session": full, "progress": report},
                          indent=2, ensure_ascii=False))
         return
-    print(f"Session for {day.strftime('%A %d %B %Y')}")
-    print_progress(progress_report(tasks, progress, read_log(), day))
-    labels = [("warmup", "Warm-up"), ("theory", "Theory cards"), ("main", "Main task"),
-              ("redo", "Redo"), ("case", "Case card")]
-    for slot, label in labels:
+    course = "" if recipe["name"] == DEFAULT_COURSE else f"  ·  {recipe['title'] or recipe['name']}"
+    print(f"Session for {day.strftime('%A %d %B %Y')}{course}")
+    print_progress(report)
+    labels = {"warmup": "Warm-up", "theory": "Theory cards", "main": "Main task", "redo": "Redo", "case": "Case card"}
+    if not any(i in index for slot in SLOTS for i in session.get(slot, [])):
+        print("\nNothing here yet. A course gets its cards and units from your material: start a deep dive"
+              " (modes/study.md) or add cards (modes/add.md).")
+    for slot, label in ((slot, labels[slot]) for slot in recipe["order"]):
         ids = [i for i in session.get(slot, []) if i in index]
         if not ids:
             continue
@@ -606,8 +686,9 @@ def cmd_outside(args):
 
 
 def cmd_progress(args):
-    tasks = load_tasks()
-    report = progress_report(tasks, load_json(PROGRESS, {}), read_log(), today_date(args))
+    recipe = load_recipe(active_course(args))
+    tasks = in_course(load_tasks(), recipe["name"])
+    report = progress_report(tasks, load_json(PROGRESS, {}), read_log(), today_date(args), recipe)
     if args.json:
         print(json.dumps(report, indent=2))
     else:
@@ -638,7 +719,7 @@ def cmd_study(args):
     progress = load_json(PROGRESS, {})
     day = today_date(args)
     topics = {}
-    for unit in load_tasks():
+    for unit in in_course(load_tasks(), active_course(args)):
         if unit["type"] == "unit":
             topics.setdefault(unit.get("topic", "unit"), []).append(unit)
     if args.topic and args.topic not in topics:
@@ -728,7 +809,8 @@ def cmd_triage(args):
         save_json(TRIAGE, triage)
         mark_session_stale()
         print(f"Marked {added} known and {len(newly_weak)} weak.")
-    unseen = [t for t in tasks if t["id"] not in progress and t["id"] not in triage["weak"]]
+    unseen = [t for t in in_course(tasks, active_course(args))
+              if t["id"] not in progress and t["id"] not in triage["weak"]]
     unseen.sort(key=lambda t: (-t["_weight"], t.get("topic", ""), t["_order"]))
     pool = [t for t in unseen if not args.topic or t.get("topic") == args.topic]
     batch = pool[:args.limit]
@@ -745,15 +827,114 @@ def cmd_triage(args):
 
 
 def cmd_set(args):
+    """set theory_per_day 10 | theory_reviews 6 | leetcode_baseline N | leetcode_target N
+    set practice_days mon,wed,fri     the days a missed session breaks your streak"""
+    focus = load_json(FOCUS, {})
+    if args.name == "practice_days":
+        days = [d.strip().lower()[:3] for d in args.value.split(",") if d.strip()]
+        if not days or any(d not in WEEKDAYS for d in days):
+            sys.exit("Give weekdays separated by commas, for example: mon,wed,fri")
+        focus.setdefault("settings", {})[args.name] = [d for d in WEEKDAYS if d in days]
+        save_json(FOCUS, focus)
+        print(f"practice_days = {', '.join(practice_days())}. Other days are days off: they never break your streak.")
+        return
     if args.name not in ("theory_per_day", "theory_reviews", "leetcode_baseline", "leetcode_target"):
-        sys.exit("Settings: theory_per_day, theory_reviews, leetcode_baseline, leetcode_target")
+        sys.exit("Settings: theory_per_day, theory_reviews, leetcode_baseline, leetcode_target, practice_days")
     if not args.value.isdigit() or int(args.value) < 1:
         sys.exit("The value must be a whole number, 1 or more.")
-    focus = load_json(FOCUS, {})
     focus.setdefault("settings", {})[args.name] = int(args.value)
     save_json(FOCUS, focus)
     mark_session_stale()
-    print(f"{args.name} = {args.value}. Now: {settings()}")
+    print(f"{args.name} = {args.value}. Now: {settings(load_recipe(DEFAULT_COURSE))}")
+
+
+def describe_course(recipe):
+    week = ", ".join(f"{day} {recipe['week'][day]}" for day in WEEKDAYS if recipe["week"].get(day, "none") != "none")
+    main = {"units": "the next study unit", "week": f"by weekday ({week or 'nothing planned'})",
+            "none": "none"}.get(recipe["main"], recipe["main"])
+    return [f"cards per day: {recipe['cards_per_day']}", f"warm-up: {'on' if recipe['warmup'] else 'off'}",
+            f"main task: {main}", f"redo: {'on' if recipe['redo'] else 'off'}",
+            f"explain-in-90-seconds card: {recipe['case']}", f"order: {', '.join(recipe['order'])}"]
+
+
+def cmd_course(args):
+    """course                         your courses, and the one in use
+    course new NAME [--title T]    a course of your own: cards and study units, nothing else, until you change it
+    course use NAME                make it the course your commands work on
+    course show NAME               the shape of its day
+    course set NAME KEY VALUE      title TEXT | cards_per_day N | warmup on|off | redo on|off |
+                                   main units|week|none | case off|daily|<weekday> |
+                                   week.<weekday> pattern|oop|debug|free|unit|none | order main,theory,..."""
+    focus = load_json(FOCUS, {})
+    in_use = focus.get("course") or DEFAULT_COURSE
+    if args.action == "list":
+        tasks = load_tasks()
+        for name in course_names():
+            recipe = load_recipe(name)
+            count = len(in_course(tasks, name))
+            mine = "yours" if (MY_COURSES / f"{name}.json").exists() else "shared"
+            print(f"{'*' if name == in_use else ' '} {name:<16} {recipe['title'] or '-':<36} {count:>4} items   {mine}")
+        print("* = the course in use. Change it with: python3 scripts/reps.py course use NAME")
+        return
+    if not args.name:
+        sys.exit("Give the course a name, for example: course new databricks")
+    name = args.name.lower()
+    own = MY_COURSES / f"{name}.json"
+    if args.action == "new":
+        if not (name[:1].isalpha() and name.replace("-", "").isalnum()):
+            sys.exit("A course name is letters, digits and dashes, starting with a letter, for example: databricks")
+        if name in course_names():
+            sys.exit(f"There is already a course called {name!r}.")
+        save_json(own, dict(NEW_COURSE, title=args.title or name))
+        print(f"Made the course {name!r}: cards and study units, nothing else. It is saved in {own}.")
+        print(f"Use it with: python3 scripts/reps.py course use {name}")
+        return
+    recipe = load_recipe(name)                          # exits if there is no such course
+    if args.action == "show":
+        if args.json:
+            print(json.dumps({k: v for k, v in recipe.items()}, indent=2, ensure_ascii=False))
+        else:
+            print(f"{name}: {recipe['title'] or '-'}" + ("  (in use)" if name == in_use else ""))
+            for line in describe_course(recipe):
+                print("  " + line)
+        return
+    if args.action == "use":
+        focus.pop("course", None) if name == DEFAULT_COURSE else focus.__setitem__("course", name)
+        save_json(FOCUS, focus)
+        print(f"Now using the course {name!r}. Commands work on it unless you add --course.")
+        return
+    # set: the change goes into your own copy of the course, never into a shared file
+    key, value = args.key, args.value
+    if key is None or value is None:
+        sys.exit("Say what to change, for example: course set databricks cards_per_day 8")
+    saved = load_json(own, None) or {k: v for k, v in recipe.items() if k != "name"}
+    on_off = {"on": True, "off": False}
+    if key == "title":
+        saved["title"] = value
+    elif key == "cards_per_day" and value.isdigit() and int(value) >= 1:
+        saved["cards_per_day"] = int(value)
+        if name == DEFAULT_COURSE:                      # keep the older setting in step with it
+            focus.setdefault("settings", {})["theory_per_day"] = int(value)
+            save_json(FOCUS, focus)
+    elif key in ("warmup", "redo") and value in on_off:
+        saved[key] = on_off[value]
+    elif key == "main" and value in ("units", "week", "none"):
+        saved["main"] = value
+    elif key == "case" and value in ("off", "daily") + WEEKDAYS:
+        saved["case"] = value
+    elif key.startswith("week.") and key[5:] in WEEKDAYS and value in tuple(MAIN_FALLBACK) + ("unit", "none"):
+        saved["week"] = dict(saved.get("week", {}), **{key[5:]: value})
+    elif key == "order" and sorted(value.split(",")) == sorted(SLOTS):
+        saved["order"] = value.split(",")
+    elif key == "order" and all(part in SLOTS for part in value.split(",")):
+        saved["order"] = value.split(",") + [s for s in SLOTS if s not in value.split(",")]
+    else:
+        sys.exit(f"Cannot set {key} to {value!r}. See: python3 scripts/reps.py course --help")
+    save_json(own, saved)
+    mark_session_stale()
+    print(f"{name}: {key} = {value}. Saved in {own}.")
+    for line in describe_course(load_recipe(name)):
+        print("  " + line)
 
 
 def cmd_library(args):
@@ -773,7 +954,8 @@ def cmd_library(args):
 
 
 def cmd_flag(args):
-    """flag <card id> on|off|default   or   flag topic:<name> on|off|<weight>|default"""
+    """flag <card id> on|off|default   or   flag topic:<name> on|off|<weight>|default
+    flag <problem id> solved|new    a problem you had already solved before you started here, or not"""
     focus = load_json(FOCUS, {})
     all_tasks = load_tasks(include_all=True)
     if args.target.startswith("topic:"):
@@ -792,13 +974,18 @@ def cmd_flag(args):
     else:
         if args.target not in {t["id"] for t in all_tasks}:
             sys.exit(f"No card or task with id {args.target!r}.")
-        if args.value not in ("on", "off", "default"):
-            sys.exit("For a card use on, off or default.")
-        cards = focus.setdefault("cards", {})
-        if args.value == "default":
-            cards.pop(args.target, None)
+        if args.value in ("solved", "new"):
+            solved = set(focus.get("solved_before", []))
+            (solved.add if args.value == "solved" else solved.discard)(args.target)
+            focus["solved_before"] = sorted(solved)
+        elif args.value not in ("on", "off", "default"):
+            sys.exit("For a card or a task use on, off or default, or solved / new for a problem.")
         else:
-            cards[args.target] = args.value
+            cards = focus.setdefault("cards", {})
+            if args.value == "default":
+                cards.pop(args.target, None)
+            else:
+                cards[args.target] = args.value
     save_json(FOCUS, focus)
     mark_session_stale()   # today's session is picked again around what is already done
     print(f"{args.target} -> {args.value}. Saved in {FOCUS}.")
@@ -811,8 +998,19 @@ def main():
     p = sub.add_parser("today", help="show today's session")
     p.add_argument("--json", action="store_true")
     p.add_argument("--refresh", action="store_true", help="re-pick today's session")
+    p.add_argument("--course", help="another course than the one in use")
     p.add_argument("--date", type=a_date, help="pretend today is YYYY-MM-DD (testing)")
     p.set_defaults(func=cmd_today)
+
+    p = sub.add_parser("course", help="courses: list, new NAME, use NAME, show NAME, set NAME KEY VALUE",
+                       description=cmd_course.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("action", nargs="?", default="list", choices=("list", "new", "use", "show", "set"))
+    p.add_argument("name", nargs="?")
+    p.add_argument("key", nargs="?")
+    p.add_argument("value", nargs="?")
+    p.add_argument("--title")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_course)
 
     p = sub.add_parser("start", help="copy a task's starter file into work/")
     p.add_argument("task_id")
@@ -840,12 +1038,14 @@ def main():
 
     p = sub.add_parser("progress", help="streak and progress bars")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--course", help="another course than the one in use")
     p.add_argument("--date", type=a_date, help="pretend today is YYYY-MM-DD (testing)")
     p.set_defaults(func=cmd_progress)
 
     p = sub.add_parser("study", help="deep dives: the next unit of a topic, or --list all of them")
     p.add_argument("--topic")
     p.add_argument("--list", action="store_true", help="every unit of the topic with its state")
+    p.add_argument("--course", help="another course than the one in use")
     p.add_argument("--json", action="store_true")
     p.add_argument("--date", type=a_date, help="pretend today is YYYY-MM-DD (testing)")
     p.set_defaults(func=cmd_study)
@@ -862,6 +1062,7 @@ def main():
     p.add_argument("--limit", type=int, default=15)
     p.add_argument("--known", nargs="*", metavar="ID")
     p.add_argument("--weak", nargs="*", metavar="ID")
+    p.add_argument("--course", help="another course than the one in use")
     p.add_argument("--json", action="store_true")
     p.add_argument("--date", type=a_date, help="pretend today is YYYY-MM-DD (testing)")
     p.set_defaults(func=cmd_triage)

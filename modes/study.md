@@ -9,7 +9,7 @@ Read `modes/_tutor.md` first.
 1. Ask for the source: a file path, pasted text or a link. Read all of it before proposing anything.
 2. Agree on a short topic name (`rag`, `transformers`). Run `python3 scripts/reps.py library` first and use an existing topic when one fits.
 3. Propose the units: 5 to 12, in the order they build on each other. For each one give a title, two to four goals, and where it sits in the source (slides, pages or section). A goal is one line: something the learner will be able to explain or do.
-4. Change the list until the learner agrees. Then write the units and the topic note (`modes/add.md`, "Units").
+4. Change the list until the learner agrees. Then write the units and the topic note (`modes/add.md`, "Units"). In a course other than the one the tool ships with, every unit and card carries `"course": "<name>"`.
 5. Ask how prominent the topic should be among their cards, and set it: `python3 scripts/reps.py flag topic:<topic> <weight>`. A weight is a share: a topic with weight 3 gets three times as many of the new cards as a topic of the same size with weight 1.
 
 ## A session
@@ -31,6 +31,6 @@ Read `modes/_tutor.md` first.
 
 ## Rules
 
-- A deep dive never replaces the daily session and never changes it. Units are not in `today`.
+- In the course the tool ships with, a deep dive never replaces the daily session and units are not in `today`. A course of your own can be built on units: there the next unit is the main task of the day (`modes/setup.md`).
 - Cards and notes are in the learner's own words. Don't copy passages from a book or a paid course into the bank.
 - If they stop in the middle of a unit, record nothing: the same unit comes up next time. Write in the topic note which goals are done.
