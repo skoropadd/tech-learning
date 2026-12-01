@@ -38,14 +38,16 @@ Never put personal details in the system layer.
 ## Commands
 
 ```bash
-python scripts/reps.py today --json
-python scripts/reps.py start <task_id>
-python scripts/reps.py check <task_id>
-python scripts/reps.py record <task_id> clean|errors|failed --note "what went wrong"
-python scripts/reps.py progress --json
-python scripts/reps.py study [--topic T] [--list] [--json]
-python scripts/reps.py import-anki <file>
-python scripts/reps.py triage [--topic T] [--known ID ...] [--weak ID ...]
-python scripts/reps.py set theory_per_day 10
-python tests/test_reps.py
+python3 scripts/reps.py today --json
+python3 scripts/reps.py start <task_id>
+python3 scripts/reps.py check <task_id>
+python3 scripts/reps.py record <task_id> clean|errors|failed --note "what went wrong"
+python3 scripts/reps.py outside "<title>" clean|errors|failed --note "what went wrong"
+python3 scripts/reps.py progress --json
+python3 scripts/reps.py study [--topic T] [--list] [--json]
+python3 scripts/reps.py import-anki <file>
+python3 scripts/reps.py triage [--topic T] [--known ID ...] [--weak ID ...]
+python3 scripts/reps.py set theory_per_day 10
+python3 scripts/reps.py rebuild        # progress.json from the log, if the file is lost or damaged
+python3 tests/test_reps.py
 ```

@@ -31,6 +31,14 @@ For problems solved on LeetCode or NeetCode, the learner pastes the code and say
 
 A task with `"new_on_leetcode": true` is one the learner has not solved on LeetCode before. It counts toward their goal only when it was accepted on the site AND solved under the conditions: by hand, no autocomplete, no solution opened first. If they opened the solution, record `failed`; it comes back and can count then.
 
+## Practice outside the tool
+
+When the learner solves something elsewhere (a puzzle site, a contest, a book exercise) and shows it, it counts. Review it the same way and propose a result. Once they agree, log it:
+
+`python3 scripts/reps.py outside "<title>" <result> --note "..."`
+
+It counts for the streak and, as a problem, for readiness. Nothing is scheduled to come back. The questions they asked on the way are gaps: propose cards for them once the problem is closed.
+
 ## Proposing a result
 
 - `clean`: correct first time, no hints.
@@ -51,13 +59,15 @@ Propose one with your reason. Record only after the learner agrees. Add a `--not
 
 Show the front only. Wait for the answer (typed; code cards are typed as code). Then show the back, say what matched and what was missing, and propose a result.
 
+When a front or a back holds code, show it as a code block with its indentation. In Python the indentation is part of the question.
+
 ## One sentence first
 
 For every theory card, case card and spoken question, the first sentence must be the answer. Reasons, caveats and examples come after. If the learner opens with "it depends" or thinks aloud without landing, ask once: "What is your one-sentence answer?" A correct answer that only arrives after a long run-up is `errors`, with the note "no one-line answer".
 
 ## Read-and-explain tasks
 
-Tasks with `"kind": "explain"` have no tests. Show the README (it contains the code). The learner must not run the code. They state the output first, then answer the questions in the chat. Compare with the task's `answers` field, which you never show before their attempt. `clean` needs the right output and the right reasons without hints.
+Tasks with `"kind": "explain"` have no tests. The README holds the code and the questions. Show the code and the first question only, and show each later question after the one before it is answered: a later question can give an earlier answer away. The learner must not run the code. They state the output first, then answer the questions in the chat. Compare with the task's `answers` field, which you never show before their attempt. `clean` needs the right output and the right reasons without hints.
 
 ## Cards from the conversation
 

@@ -1,6 +1,7 @@
 """Checks for scripts/reps.py. Run: python tests/test_reps.py"""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,9 +13,9 @@ sys.path.insert(0, str(ROOT / "tasks"))
 from _runner import run  # noqa: E402
 
 
-def reps(tmp, *args):
+def reps(tmp, *args, **extra_env):
     env = dict(os.environ, REPS_DATA_DIR=str(Path(tmp) / "data"), REPS_WORK_DIR=str(Path(tmp) / "work"),
-               REPS_PROFILE_DIR=str(Path(tmp) / "profile"))
+               REPS_PROFILE_DIR=str(Path(tmp) / "profile"), **extra_env)
     env.pop("REPS_TASKS_DIR", None)
     if (Path(tmp) / "tasks").exists():           # a test that brings its own small task bank
         env["REPS_TASKS_DIR"] = str(Path(tmp) / "tasks")
@@ -33,6 +34,34 @@ def test_task_bank_loads_and_every_file_exists():
             for key in ("readme", "starter", "test", "solution"):
                 if key in task:
                     assert (ROOT / task[key]).exists(), f"{task['id']}: missing {task[key]}"
+
+
+def test_every_card_is_complete_and_every_local_task_can_be_solved():
+    bank = [task for path in sorted((ROOT / "tasks").glob("*.json"))
+            for task in json.loads(path.read_text(encoding="utf-8"))]
+    for task in bank:
+        assert task.get("title"), f"{task['id']}: no title"
+        if task["type"] in ("theory", "case"):
+            assert task.get("front") and task.get("back"), f"{task['id']}: a card needs a front and a back"
+        if task["type"] == "warmup":
+            assert task.get("prompt") and task.get("expect"), f"{task['id']}: a warm-up needs a prompt and an answer"
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "work").mkdir()
+        for task in bank:
+            if not task.get("test"):
+                continue
+            target = Path(tmp) / "work" / f"{task['id']}.py"
+            if task.get("starter"):
+                shutil.copyfile(ROOT / task["starter"], target)
+                assert reps(tmp, "check", task["id"]).returncode == 1, f"{task['id']}: the starter passes the tests"
+            shutil.copyfile(ROOT / task["solution"], target)
+            assert reps(tmp, "check", task["id"]).returncode == 0, f"{task['id']}: the solution fails its tests"
+
+
+def test_the_two_copies_of_the_skill_file_match():
+    copies = [(ROOT / folder / "skills" / "tech-learning" / "SKILL.md").read_text(encoding="utf-8")
+              for folder in (".claude", ".agents")]
+    assert copies[0] == copies[1]
 
 
 def test_session_is_stable_within_a_day():
@@ -91,6 +120,99 @@ def test_check_runs_the_task_tests():
         assert reps(tmp, "check", "oop_01_bank_account").returncode == 0
 
 
+WRONG_ACCOUNT = '''class BankAccount:
+    def __init__(self, owner, balance=0):
+        self.owner = owner
+        self.balance = balance
+
+    def deposit(self, amount):
+        return None
+
+    def withdraw(self, amount):
+        return None
+'''
+
+
+def test_check_says_what_is_missing_and_shows_the_failing_line():
+    with tempfile.TemporaryDirectory() as tmp:
+        reps(tmp, "start", "mlc_01_metrics")
+        empty = reps(tmp, "check", "mlc_01_metrics")                         # nothing written yet
+        assert empty.returncode == 1 and "Not defined yet in mlc_01_metrics.py" in empty.stdout
+        assert "Traceback" not in empty.stdout + empty.stderr
+        (Path(tmp) / "work" / "oop_01_bank_account.py").write_text(WRONG_ACCOUNT)
+        wrong = reps(tmp, "check", "oop_01_bank_account")                    # the right names, the wrong behaviour
+        assert wrong.returncode == 1 and "FAIL" in wrong.stdout
+        assert "test.py, line" in wrong.stdout and "assert" in wrong.stdout  # the check that failed is shown
+        assert wrong.stderr == ""                                            # in order, next to its test
+
+
+def test_check_stops_a_solution_that_never_ends():
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "work").mkdir()
+        (Path(tmp) / "work" / "oop_01_bank_account.py").write_text("while True:\n    pass\n")
+        out = reps(tmp, "check", "oop_01_bank_account", REPS_CHECK_SECONDS="1")
+        assert out.returncode == 1 and "did not finish" in out.stderr
+
+
+def test_a_redo_starts_from_a_blank_file_and_keeps_the_old_solution():
+    with tempfile.TemporaryDirectory() as tmp:
+        solution = Path(tmp) / "work" / "oop_01_bank_account.py"
+        reps(tmp, "start", "oop_01_bank_account")
+        solution.write_text("# my first attempt\n")
+        assert "Already there" in reps(tmp, "start", "oop_01_bank_account").stdout     # still the same attempt
+        reps(tmp, "record", "oop_01_bank_account", "errors", "--date", "2026-12-01")
+        assert "blank file" in reps(tmp, "start", "oop_01_bank_account").stdout        # a redo
+        assert "my first attempt" not in solution.read_text()
+        assert (Path(tmp) / "work" / "oop_01_bank_account.2026-12-01.py").read_text() == "# my first attempt\n"
+        solution.write_text("# my second attempt\n")
+        assert "Already there" in reps(tmp, "start", "oop_01_bank_account").stdout     # the redo is not wiped
+        assert solution.read_text() == "# my second attempt\n"
+
+
+def test_a_switched_off_card_can_still_be_recorded():
+    with tempfile.TemporaryDirectory() as tmp:
+        card = session(tmp, "2026-12-01")["session"]["theory"][0]["id"]
+        reps(tmp, "flag", card, "off")
+        assert reps(tmp, "record", card, "failed", "--date", "2026-12-01").returncode == 0
+
+
+def test_a_change_of_settings_mid_session_keeps_what_is_done():
+    with tempfile.TemporaryDirectory() as tmp:
+        day = "2026-12-07"
+        first = session(tmp, day)["session"]
+        warm, cards = first["warmup"][0]["id"], [c["id"] for c in first["theory"]]
+        for item in [warm] + cards[:3]:
+            reps(tmp, "record", item, "clean", "--date", day)
+        reps(tmp, "set", "theory_per_day", "5")                              # any setting, flag or weak mark
+        again = session(tmp, day)["session"]
+        assert [(w["id"], w["done"]) for w in again["warmup"]] == [(warm, True)]     # no second warm-up
+        assert len(again["theory"]) == 5 and sum(c["done"] for c in again["theory"]) == 3
+        assert [c["id"] for c in again["theory"][:3]] == cards[:3]                   # the three done ones stay
+        more = json.loads(reps(tmp, "today", "--json", "--refresh", "--date", day).stdout)["session"]
+        assert sum(c["done"] for c in more["theory"]) == 0                    # asking for more is a new helping
+
+
+def test_progress_survives_a_damaged_file_and_can_be_rebuilt_from_the_log():
+    with tempfile.TemporaryDirectory() as tmp:
+        data = Path(tmp) / "data"
+        reps(tmp, "record", "warm_01", "clean", "--date", "2026-12-01")
+        reps(tmp, "record", "warm_01", "errors", "--date", "2026-12-03")
+        reps(tmp, "record", "warm_02", "failed", "--date", "2026-12-03")
+        reps(tmp, "outside", "A puzzle", "clean", "--date", "2026-12-03")
+        before = json.loads((data / "progress.json").read_text())
+        (data / "progress.json").write_text("")                              # cut short by a crash
+        broken = reps(tmp, "progress")
+        assert broken.returncode != 0 and "rebuild" in broken.stderr and "Traceback" not in broken.stderr
+        with (data / "log.jsonl").open("a") as log:
+            log.write('{"ts": "2026-12-03T10:00:00", "date": "2026')        # a line cut short as well
+        assert reps(tmp, "rebuild").returncode == 0
+        assert json.loads((data / "progress.json").read_text()) == before
+        reps(tmp, "record", "warm_03", "clean", "--date", "2026-12-04")      # the next result lands on its own line
+        report = json.loads(reps(tmp, "progress", "--json", "--date", "2026-12-04").stdout)
+        assert report["total_reps"] == 5 and report["pillars"]["Fluency"]["seen"] == 3
+        assert reps(tmp, "today", "--date", "2026-13-45").returncode == 2    # a wrong date is refused, no traceback
+
+
 def test_cards_per_day_setting_and_fast_pass():
     with tempfile.TemporaryDirectory() as tmp:
         assert len(session(tmp, "2026-11-26")["session"]["theory"]) == 5
@@ -111,15 +233,48 @@ def test_cards_per_day_setting_and_fast_pass():
         assert not set(again) & set(ids)
 
 
-def test_new_cards_change_order_each_day_inside_the_heaviest_topic():
+def new_card_topics(tmp, days):
+    return [c["topic"] for day in days for c in session(tmp, day)["session"]["theory"]]
+
+
+def test_a_heavier_topic_gets_a_larger_share_of_the_new_cards_not_all_of_them():
+    days = [f"2026-12-{d:02d}" for d in range(1, 13)]
+    with tempfile.TemporaryDirectory() as tmp:
+        plain = new_card_topics(tmp, days).count("oop")
     with tempfile.TemporaryDirectory() as tmp:
         assert reps(tmp, "flag", "topic:oop", "5").returncode == 0
-        thursday = session(tmp, "2026-11-26")["session"]["theory"]
-        friday = session(tmp, "2026-11-27")["session"]["theory"]
-        assert {c["topic"] for c in thursday + friday} == {"oop"}             # the heaviest topic still comes first
-        assert [c["id"] for c in thursday] != [c["id"] for c in friday]       # an unanswered list does not replay
+        topics = new_card_topics(tmp, days)
+        assert topics.count("oop") > 2 * plain                               # weight 5 brings many more of its cards
+        assert len(set(topics)) > 3                                          # and the other topics still come up
+        thursday = [c["id"] for c in session(tmp, "2026-11-26")["session"]["theory"]]
+        friday = [c["id"] for c in session(tmp, "2026-11-27")["session"]["theory"]]
+        assert thursday != friday                                            # an unanswered list does not replay
         again = json.loads(reps(tmp, "today", "--json", "--refresh", "--date", "2026-11-27").stdout)["session"]["theory"]
-        assert [c["id"] for c in again] == [c["id"] for c in friday]          # but a day keeps its order
+        assert [c["id"] for c in again] == friday                            # but a day keeps its order
+
+
+def test_a_card_that_went_wrong_comes_back_before_older_clean_reviews():
+    with tempfile.TemporaryDirectory() as tmp:
+        cards = [c["id"] for c in session(tmp, "2026-12-01")["session"]["theory"]]
+        for card in cards[:4]:
+            reps(tmp, "record", card, "clean", "--date", "2026-12-01")       # all four are due again on 3 Dec
+        reps(tmp, "record", cards[4], "failed", "--date", "2026-12-03")       # due on 4 Dec: the newest due date
+        friday = session(tmp, "2026-12-04")["session"]["theory"]
+        assert friday[0]["box"] == 0                                          # the day still opens with a new card
+        assert [c["id"] for c in friday if c["box"] > 0][0] == cards[4]       # then what went wrong, not the oldest
+
+
+def test_weak_cards_come_first_in_the_order_marked_and_leave_the_list_when_answered():
+    with tempfile.TemporaryDirectory() as tmp:
+        listed = json.loads(reps(tmp, "triage", "--json", "--limit", "6", "--date", "2026-12-01").stdout)["cards"]
+        ids = [c["id"] for c in listed]
+        reps(tmp, "triage", "--weak", ids[5], ids[2], "--date", "2026-12-01")
+        first = [c["id"] for c in session(tmp, "2026-12-01")["session"]["theory"]][:2]
+        assert first == [ids[5], ids[2]]                                      # the order they were marked in
+        reps(tmp, "record", ids[5], "clean", "--date", "2026-12-01")
+        reps(tmp, "triage", "--weak", ids[0], "--date", "2026-12-02")
+        weak = json.loads((Path(tmp) / "data" / "triage.json").read_text())["weak"]
+        assert weak == [ids[2], ids[0]]                                       # an answered card leaves the list
 
 
 def test_day_opens_with_a_new_card_and_reviews_follow():
@@ -153,6 +308,20 @@ def test_clean_warmup_waits_until_the_new_ones_run_out():
         fluency = json.loads(reps(tmp, "progress", "--json", "--date", day.isoformat()).stdout)["pillars"]["Fluency"]
         assert len(seen) == fluency["total"]              # every snippet was new once before any repeat
         assert warm["id"] == seen[0]                      # then the one that has been due longest comes back
+
+
+def test_practice_outside_the_tool_counts_for_the_streak_and_readiness():
+    with tempfile.TemporaryDirectory() as tmp:
+        out = reps(tmp, "outside", "Advent of Code, day 1", "errors", "--note", "forgot nlargest", "--date", "2026-12-01")
+        assert out.returncode == 0 and "1 day(s)" in out.stdout
+        report = json.loads(reps(tmp, "progress", "--json", "--date", "2026-12-01").stdout)
+        assert (report["streak"], report["total_reps"], report["outside"]) == (1, 1, 1)
+        assert report["pattern_readiness"]["of"] == 1                      # it counts as a problem
+        assert "outside: Advent of Code, day 1" in (Path(tmp) / "data" / "bug-log.md").read_text()
+        assert not (Path(tmp) / "data" / "progress.json").exists()         # nothing is scheduled to come back
+        assert "Outside practice: 1" in reps(tmp, "progress", "--date", "2026-12-01").stdout
+        assert reps(tmp, "outside", "Advent of Code, day 2", "great").returncode != 0
+        assert session(tmp, "2026-12-01")["session"]["warmup"]              # the daily session still works
 
 
 OWN_BANK = [

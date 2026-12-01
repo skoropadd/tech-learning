@@ -9,7 +9,7 @@
 **Task.** Write `Transaction`.
 - `Transaction(amount, currency="EUR")`.
 - `amount` is a property backed by `_amount`. Setting it to a negative number, or to something that is not an int or float, raises `ValueError`. This must also hold in `__init__`.
-- `currency` is a property that always returns upper case. Setting it to a string that is not exactly three letters raises `ValueError`.
+- `currency` is a property that always returns upper case. Setting it to a string that is not exactly three letters raises `ValueError`. This must also hold in `__init__`.
 - `is_large` is a **read-only** property: `True` when the amount is 10,000 or more. Assigning to it raises `AttributeError`.
 - `repr(t)` is `Transaction(250.0, 'EUR')` (the amount is stored as a float).
 

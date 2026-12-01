@@ -6,7 +6,7 @@
 - `__repr__` returns the text shown when you print the object or look at it in a list.
 
 **Task.** Write a class `BankAccount`:
-- `BankAccount(owner, balance=0)` stores both.
+- `BankAccount(owner, balance=0)` stores both, as `owner` and `balance`.
 - `deposit(amount)` adds to the balance and returns the new balance. An amount of 0 or less raises `ValueError`.
 - `withdraw(amount)` subtracts and returns the new balance. An amount of 0 or less, or more than the balance, raises `ValueError`.
 - `repr(account)` gives `BankAccount(owner='Ana', balance=50)`.

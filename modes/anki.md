@@ -1,7 +1,7 @@
 # Mode: Anki import
 
 1. Ask the learner to export from Anki: File → Export → "Notes in Plain Text", saved into `anki/`.
-2. Run `python scripts/reps.py import-anki anki/<file>`.
+2. Run `python3 scripts/reps.py import-anki anki/<file>`.
 3. Read `tasks/theory_anki.json` and propose a clean-up before changing anything:
    - duplicates and near-duplicates to merge
    - cards that are too long to answer from memory, to split

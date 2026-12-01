@@ -55,6 +55,7 @@ You need [Claude Code](https://claude.com/claude-code) and Python 3.9 or later. 
 | "deep dive on" and a topic | You learn a topic from a source you bring, one unit per session |
 | "save this for later" | A link or a file goes into your learning backlog, in one line |
 | "clean my backlog" | You sort what you saved: next, parked or dropped |
+| "count this", after solving something elsewhere | The problem is reviewed and logged, and it counts for your streak |
 | "fast pass" | You sort the cards you haven't seen into known and weak, 15 at a time |
 | "progress" | Your streak, the progress bars and the mistakes that repeat |
 | "add tasks" or "make a card" | The bank grows |
@@ -73,14 +74,16 @@ A session has a warm-up snippet, theory cards (five by default), one main task a
 | Fri | Plus one typed case card |
 | Weekend | Optional |
 
-You can stop after any item. Whatever was recorded counts, and the rest stays due.
+You can stop after any item. Whatever was recorded counts, and the rest stays due. A coding task that comes back is done from a blank file again; your earlier solution is kept next to it.
 
 Each result is `clean` (right first time), `errors` (got there with bugs or a hint) or `failed`. A clean item moves up a box and comes back later: after 1, 2, 4, 8 and 16 days. A failed one goes back to the first box.
 
 How the cards and the warm-up are picked:
 
 - The day opens with a new card. The cards that are due again follow it, then more new ones.
-- New cards come in a different order each day (weak ones and heavier topics still first), so a list you didn't finish doesn't replay.
+- A card that went wrong comes back before older reviews, so it is not left waiting behind a pile.
+- New cards are mixed by topic weight: a topic with weight 3 gets three times the share of one with weight 1. Cards you marked weak come first.
+- The mix changes every day, so a list you didn't finish doesn't replay.
 - A warm-up that went wrong comes back when it is due. A clean one waits until every snippet has been seen once.
 
 ## Deep dives
@@ -116,7 +119,7 @@ Every card has a `track`, a `topic` and a `status`: `active` (in the rotation), 
 ```bash
 python3 scripts/reps.py library               # per topic: weight, in rotation, parked, off
 python3 scripts/reps.py flag topic:trees on   # switch a parked topic on
-python3 scripts/reps.py flag topic:oop 5      # raise a topic's weight: its new cards come first
+python3 scripts/reps.py flag topic:oop 5      # raise a topic's weight: a larger share of the new cards
 python3 scripts/reps.py flag py_153 off       # switch one card off (or on, or default)
 python3 scripts/reps.py set theory_per_day 10 # cards per session (default 5)
 python3 scripts/reps.py triage                # the fast pass by hand: mark with --known / --weak
@@ -137,7 +140,9 @@ python3 scripts/reps.py today                      # today's session and your st
 python3 scripts/reps.py start oop_01_bank_account  # creates work/oop_01_bank_account.py
 python3 scripts/reps.py check oop_01_bank_account  # runs the tests
 python3 scripts/reps.py record oop_01_bank_account clean
+python3 scripts/reps.py outside "Advent of Code, day 1" clean   # practice done elsewhere counts too
 python3 scripts/reps.py progress
+python3 scripts/reps.py rebuild                    # progress from the log, if the file is lost or damaged
 ```
 
 ## Layout
@@ -151,14 +156,14 @@ python3 scripts/reps.py progress
 | `tasks/oop/`, `tasks/patterns/`, `tasks/mlcoding/`, `tasks/review/` | Task notes, starter files and tests |
 | `solutions/` | Reference solutions. Not opened before an attempt |
 | `tests/test_reps.py` | Tests for the script: `python3 tests/test_reps.py` |
-| `.agents/skills/tech-learning/` | The skill file that routes to the modes |
+| `.claude/skills/tech-learning/`, `.agents/skills/tech-learning/` | The skill file that routes to the modes: the same file twice, for Claude Code and for other agents |
 | `data/` | Your progress, log and bug log (not committed) |
 | `work/` | Your solutions (not committed) |
 | `profile/` | Personal context and your flags (not committed) |
 
 ## Status
 
-Early. The first version is from November 2026. Everything on this page works and is covered by the tests. The content and the shape of a session are still being tuned through real use.
+Early. The first version is from November 2026. The script's main behaviour is tested (`python3 tests/test_reps.py`), including that every local task can be solved, but the tests do not cover everything. The content and the shape of a session are still being tuned through real use.
 
 ## Licence
 

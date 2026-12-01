@@ -1,5 +1,5 @@
 {
-  "_comment": "Default weight per topic. 0 = switched off. Higher = new cards from this topic come first. Personal overrides live in profile/focus.json.",
+  "_comment": "Default weight per topic. 0 = switched off. A weight is a share of the new cards: a card from a topic with weight 3 is three times as likely to come next as one from a topic with weight 1. Personal overrides live in profile/focus.json.",
   "oop": 1,
   "python-basics": 1,
   "hash-prefix": 1,

@@ -4,19 +4,24 @@
 Decides what is due today, records results, runs task tests and reports
 progress. Standard library only, so it runs on any Python 3.9+.
 
-    python scripts/reps.py today            # today's session (stable for the day)
-    python scripts/reps.py start <task_id>  # copy a task's starter file into work/
-    python scripts/reps.py check <task_id>  # run the task's tests against work/
-    python scripts/reps.py record <task_id> clean|errors|failed [--note "..."]
-    python scripts/reps.py progress         # streak, progress bars, readiness
-    python scripts/reps.py study --topic <name> # deep dives: the next unit of a topic
-    python scripts/reps.py library              # what is in the rotation, per topic
-    python scripts/reps.py flag <id|topic:name> on|off   # personal flags (profile/focus.json)
-    python scripts/reps.py import-anki <file>   # turn an Anki text export into theory cards
+    python3 scripts/reps.py today            # today's session (stable for the day)
+    python3 scripts/reps.py start <task_id>  # copy a task's starter file into work/
+    python3 scripts/reps.py check <task_id>  # run the task's tests against work/
+    python3 scripts/reps.py record <task_id> clean|errors|failed [--note "..."]
+    python3 scripts/reps.py outside "<title>" clean|errors|failed   # practice done elsewhere counts too
+    python3 scripts/reps.py progress         # streak, progress bars, readiness
+    python3 scripts/reps.py study --topic <name> # deep dives: the next unit of a topic
+    python3 scripts/reps.py library              # what is in the rotation, per topic
+    python3 scripts/reps.py flag <id|topic:name> on|off   # personal flags (profile/focus.json)
+    python3 scripts/reps.py set theory_per_day 10         # session size and goals
+    python3 scripts/reps.py triage               # the fast pass: mark unseen cards --known or --weak
+    python3 scripts/reps.py import-anki <file>   # turn an Anki text export into theory cards
+    python3 scripts/reps.py rebuild              # rebuild progress from the log, if the file is lost or damaged
 
 Add --json to today / progress for machine-readable output.
 """
 import argparse
+import ast
 from collections import Counter
 import hashlib
 import json
@@ -43,12 +48,14 @@ TOPIC_DEFAULTS = ROOT / "config" / "topics.json"
 # Leitner boxes: a task in box N comes back after INTERVALS[N] days.
 INTERVALS = {1: 1, 2: 2, 3: 4, 4: 8, 5: 16}
 MASTERED_BOX = 4
+# A check that runs longer than this is stopped: most likely a loop that never ends.
+CHECK_SECONDS = int(os.environ.get("REPS_CHECK_SECONDS", 60))
 
 # The main coding task by weekday (Monday = 0).
 WEEK_PLAN = {0: "pattern", 1: "oop", 2: "pattern", 3: "debug", 4: "pattern", 5: "free", 6: "free"}
 CASE_DAY = 4            # one case card on Fridays
 THEORY_PER_DAY = 5      # default; override with: reps.py set theory_per_day 10
-THEORY_REVIEWS = 3     # at most this many review cards before new ones are added
+                        # reviews take at most 60% of those, unless you set theory_reviews
 
 TYPES = ("warmup", "theory", "oop", "debug", "pattern", "case", "unit")
 CODING = ("warmup", "oop", "debug", "pattern")
@@ -109,20 +116,46 @@ def load_tasks(include_all=False):
 
 
 def load_json(path, default):
-    if path.exists():
+    if not path.exists():
+        return default
+    try:
         return json.loads(path.read_text(encoding="utf-8"))
-    return default
+    except ValueError:
+        if path == TODAY:
+            return default                      # only a saved pick: it is simply made again
+        hint = " Run: python3 scripts/reps.py rebuild" if path == PROGRESS else ""
+        sys.exit(f"{path} is damaged and cannot be read.{hint}")
 
 
 def save_json(path, value):
+    """The whole file or nothing: write a temporary file, then swap it in with one rename."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(temporary, path)
 
 
 def read_log():
+    """Every result ever recorded, oldest first. A line that cannot be read (cut short by a crash) is skipped."""
     if not LOG.exists():
         return []
-    return [json.loads(line) for line in LOG.read_text(encoding="utf-8").splitlines() if line.strip()]
+    entries = []
+    for line in LOG.read_text(encoding="utf-8").splitlines():
+        try:
+            entry = json.loads(line) if line.strip() else None
+        except ValueError:
+            entry = None
+        if isinstance(entry, dict) and {"date", "id", "result"} <= entry.keys():
+            entries.append(entry)
+    return entries
+
+
+def a_date(text):
+    try:
+        date.fromisoformat(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a date like 2026-12-01")
+    return text
 
 
 def today_date(args):
@@ -148,31 +181,44 @@ def group(task):
     return task.get("topic") or task.get("pattern") or task["type"]
 
 
-def daily_rank(task_id, day):
-    """A place in line that is the same all day and different the next day."""
-    return hashlib.sha256(f"{day.isoformat()}:{task_id}".encode()).hexdigest()
+def daily_share(task, day):
+    """A number between 0 and 1 that is the same all day and different the next day. Sorted largest first
+    it gives a new order every day, in which a card's chance to come early grows with its topic's weight:
+    a card from a topic with weight 3 is three times as likely to be next as one from a topic with weight 1."""
+    digest = hashlib.sha256(f"{day.isoformat()}:{task['id']}".encode()).hexdigest()
+    uniform = (int(digest[:13], 16) + 1) / (16 ** 13 + 1)
+    weight = task["_weight"] if task["_weight"] > 0 else 1       # a card switched on by hand in a topic that is off
+    return uniform ** (1.0 / weight)
 
 
-def pick_session(tasks, progress, day):
+SLOTS = ("warmup", "theory", "main", "redo", "case")
+
+
+def pick_session(tasks, progress, day, keep=None):
+    """Today's session. `keep` holds, per slot, the items already done today: they stay in the session
+    and use up their places, so a re-pick in the middle of a day never hands out a second helping."""
+    keep = {slot: list((keep or {}).get(slot, [])) for slot in SLOTS}
     by_type = {name: [t for t in tasks if t["type"] == name] for name in TYPES}
-    chosen = set()
-    weak = set(load_json(TRIAGE, {}).get("weak", []))
+    chosen = {task_id for ids in keep.values() for task_id in ids}
+    weak = {card_id: place for place, card_id in enumerate(load_json(TRIAGE, {}).get("weak", []))}
     size = settings()
 
     def reviews(kind):
-        """Seen tasks that are due again, oldest due date first."""
+        """Seen tasks that are due again. What went wrong comes first, so it is not left waiting behind
+        a pile of older reviews; then the oldest due date."""
         pool = [t for t in by_type[kind] if t["id"] in progress and is_due(t, progress, day)
                 and t["id"] not in chosen]
-        return sorted(pool, key=lambda t: (progress[t["id"]]["due"], t["_order"]))
+        return sorted(pool, key=lambda t: (progress[t["id"]]["last_result"] not in ("errors", "failed"),
+                                           progress[t["id"]]["due"], t["_order"]))
 
     def fresh(kind):
-        """Tasks never done, in curriculum order. Theory cards: heaviest topic first, reshuffled daily."""
+        """Tasks never done, in curriculum order. Theory cards: mixed by topic weight, reshuffled daily."""
         pool = [t for t in by_type[kind] if t["id"] not in progress and t["id"] not in chosen]
         if kind == "theory":
-            # Cards marked weak in the fast pass first, then the heaviest topic. Inside a topic weight the
-            # order changes every day, so a card that was listed but not answered does not keep its place.
-            return sorted(pool, key=lambda t: (t["id"] not in weak, -t["_weight"],
-                                               "" if t["id"] in weak else daily_rank(t["id"], day), t["_order"]))
+            # Cards marked weak come first, in the order they were marked. The rest are mixed by topic
+            # weight (see daily_share). The mix changes every day, so a card that was listed but not
+            # answered does not keep its place.
+            return sorted(pool, key=lambda t: (weak.get(t["id"], len(weak)), -daily_share(t, day), t["_order"]))
         if kind == "pattern":
             # Rotate through the topics, so matrix, hash map, ML coding ... take turns.
             done = Counter(group(t) for t in by_type[kind] if t["id"] in progress)
@@ -189,55 +235,76 @@ def pick_session(tasks, progress, day):
         chosen.update(t["id"] for t in picked)
         return picked
 
-    session = {"date": day.isoformat(), "warmup": [], "theory": [], "main": [], "redo": [], "case": []}
+    session = {"date": day.isoformat(), **keep}
 
     # Warm-up: one that went wrong and is due again, otherwise the next new snippet.
     # A clean one comes back only when there is no new snippet left.
-    wrong = [t for t in reviews("warmup") if progress[t["id"]]["last_result"] != "clean"]
-    session["warmup"] = [t["id"] for t in (take(wrong) or take(fresh("warmup")) or take(reviews("warmup")))]
+    if not session["warmup"]:
+        wrong = [t for t in reviews("warmup") if progress[t["id"]]["last_result"] != "clean"]
+        session["warmup"] = [t["id"] for t in (take(wrong) or take(fresh("warmup")) or take(reviews("warmup")))]
 
-    # Theory: up to THEORY_REVIEWS reviews, filled with new cards, then more reviews if short.
+    # Theory: reviews up to the cap in settings(), filled with new cards, then more reviews if short.
     # The day opens with a new card; the reviews follow it.
-    due = take(reviews("theory"), size["theory_reviews"])
-    new = take(fresh("theory"), size["theory_per_day"] - len(due))
-    more = take(reviews("theory"), size["theory_per_day"] - len(due) - len(new))
-    session["theory"] = [t["id"] for t in new[:1] + due + new[1:] + more]
+    room = max(size["theory_per_day"] - len(session["theory"]), 0)
+    due = take(reviews("theory"), min(size["theory_reviews"], room))
+    new = take(fresh("theory"), room - len(due))
+    more = take(reviews("theory"), room - len(due) - len(new))
+    session["theory"] += [t["id"] for t in new[:1] + due + new[1:] + more]
 
     # Main task: new material of today's type; fall back to other types, then to reviews.
-    plan = WEEK_PLAN[day.weekday()]
-    order = {"pattern": ["pattern", "oop", "debug"],
-             "oop": ["oop", "debug", "pattern"],
-             "debug": ["debug", "oop", "pattern"],
-             "free": ["pattern", "oop", "debug"]}[plan]
-    main = []
-    for kind in order:
-        main = take(fresh(kind))
-        if main:
-            break
-    if not main:
+    if not session["main"]:
+        plan = WEEK_PLAN[day.weekday()]
+        order = {"pattern": ["pattern", "oop", "debug"],
+                 "oop": ["oop", "debug", "pattern"],
+                 "debug": ["debug", "oop", "pattern"],
+                 "free": ["pattern", "oop", "debug"]}[plan]
+        main = []
         for kind in order:
-            main = take(reviews(kind))
+            main = take(fresh(kind))
             if main:
                 break
-    session["main"] = [t["id"] for t in main]
+        if not main:
+            for kind in order:
+                main = take(reviews(kind))
+                if main:
+                    break
+        session["main"] = [t["id"] for t in main]
 
     # Redo: one coding task that is due again. Tasks that went wrong come first.
-    pool = [t for kind in ("pattern", "oop", "debug") for t in reviews(kind)]
-    pool.sort(key=lambda t: (progress[t["id"]]["last_result"] == "clean", progress[t["id"]]["due"], t["_order"]))
-    session["redo"] = [t["id"] for t in take(pool)]
+    if not session["redo"]:
+        pool = [t for kind in ("pattern", "oop", "debug") for t in reviews(kind)]
+        pool.sort(key=lambda t: (progress[t["id"]]["last_result"] == "clean", progress[t["id"]]["due"], t["_order"]))
+        session["redo"] = [t["id"] for t in take(pool)]
 
-    if day.weekday() == CASE_DAY:
-        session["case"] = [t["id"] for t in (take(fresh("case")) or take(reviews("case")))]
+    if day.weekday() == CASE_DAY and not session["case"]:
+        # Like the warm-up: a case that went wrong and is due, then a new one, then a clean one.
+        wrong = [t for t in reviews("case") if progress[t["id"]]["last_result"] != "clean"]
+        session["case"] = [t["id"] for t in (take(wrong) or take(fresh("case")) or take(reviews("case")))]
     return session
 
 
 def get_session(tasks, progress, day, refresh=False):
+    """The saved session for the day, or a new pick. A change of settings or flags marks the saved one
+    stale: it is then picked again around what is already done. `refresh` asks for a whole new helping."""
     saved = load_json(TODAY, None)
-    if saved and saved.get("date") == day.isoformat() and not refresh:
+    same_day = bool(saved) and saved.get("date") == day.isoformat()
+    if same_day and not refresh and not saved.get("stale"):
         return saved
-    session = pick_session(tasks, progress, day)
+    keep = None
+    if same_day and not refresh:
+        done = {entry["id"] for entry in read_log() if entry["date"] == day.isoformat()}
+        keep = {slot: [i for i in saved.get(slot, []) if i in done] for slot in SLOTS}
+    session = pick_session(tasks, progress, day, keep)
     save_json(TODAY, session)
     return session
+
+
+def mark_session_stale():
+    """Settings or flags changed: today's saved session is picked again around what is already done."""
+    saved = load_json(TODAY, None)
+    if saved:
+        saved["stale"] = True
+        save_json(TODAY, saved)
 
 
 # ---------- progress ----------
@@ -310,12 +377,15 @@ def progress_report(tasks, progress, log, day):
         "pillars": pillars,
         "pattern_readiness": {"clean": last_patterns.count("clean"), "of": len(last_patterns), "target": 8},
         "total_reps": len(log),
+        "outside": sum(1 for entry in log if entry.get("outside")),
     }
 
 
 def print_progress(report):
+    days = report["days_this_week"]
+    week = f"{days}/5 days" if days <= 5 else f"{days} days"          # a weekend day on top of the five
     print(f"Streak: {report['streak']} day(s)   longest: {report['longest_streak']}   "
-          f"this week: {report['days_this_week']}/5 days   total reps: {report['total_reps']}")
+          f"this week: {week}   total reps: {report['total_reps']}")
     for name, numbers in report["pillars"].items():
         print(f"  {name:<9}{bar(numbers['mastered'], numbers['total'])} "
               f"{numbers['mastered']}/{numbers['total']} mastered, {numbers['seen']} seen")
@@ -326,6 +396,8 @@ def print_progress(report):
     ready = report["pattern_readiness"]
     print(f"  Problem readiness: {ready['clean']}/{ready['of']} of the last pattern problems clean "
           f"(target {ready['target']} of 10)")
+    if report.get("outside"):
+        print(f"  Outside practice: {report['outside']} logged (counted in the streak and the reps)")
 
 
 # ---------- commands ----------
@@ -362,68 +434,175 @@ def cmd_today(args):
             print(f"  [{mark}] {task_id}  {task['title']}" + (f"  ({where})" if where else ""))
 
 
-def cmd_start(args):
-    task = {t["id"]: t for t in load_tasks()}.get(args.task_id)
+def find_task(task_id):
+    """A task by id, whether or not it is in the rotation: a task you switched off can still be finished."""
+    task = {t["id"]: t for t in load_tasks(include_all=True)}.get(task_id)
     if task is None:
-        sys.exit(f"Unknown task id: {args.task_id}")
+        sys.exit(f"Unknown task id: {task_id}")
+    return task
+
+
+def cmd_start(args):
+    task = find_task(args.task_id)
     WORK.mkdir(parents=True, exist_ok=True)
     target = WORK / f"{task['id']}.py"
+    progress = load_json(PROGRESS, {})
+    state = progress.get(task["id"])
     if target.exists():
-        print(f"Already there: {target}")
-        return
+        # A redo is done from a blank file. The file is a redo's old solution when the task has a result
+        # and no blank file has been handed out since that result.
+        if state is None or state.get("blank_since") == state["last"]:
+            print(f"Already there: {target}")
+            return
+        kept = WORK / f"{task['id']}.{state['last']}.py"
+        number = 1
+        while kept.exists():
+            number += 1
+            kept = WORK / f"{task['id']}.{state['last']}.{number}.py"
+        target.rename(kept)
+        print(f"This is a redo, so you start from a blank file. Your earlier solution is kept as: {kept}")
     starter = task.get("starter")
     if starter:
         shutil.copyfile(ROOT / starter, target)
     else:
         target.write_text(f"# {task['id']}: {task['title']}\n\n", encoding="utf-8")
+    if state is not None:
+        state["blank_since"] = state["last"]
+        save_json(PROGRESS, progress)
     print(f"Write your solution in: {target}")
 
 
+def missing_names(test_path, work_path, module):
+    """Names the tests import from the solution file that the file does not define at its top level."""
+    try:
+        needed = [alias.name for node in ast.walk(ast.parse(test_path.read_text(encoding="utf-8")))
+                  if isinstance(node, ast.ImportFrom) and node.module == module for alias in node.names]
+        body = ast.parse(work_path.read_text(encoding="utf-8")).body
+    except SyntaxError:
+        return []
+    defined = set()
+    for node in body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            defined.add(node.name)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            defined.update(target.id for target in targets if isinstance(target, ast.Name))
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            defined.update((alias.asname or alias.name).split(".")[0] for alias in node.names)
+    return [name for name in needed if name not in defined]
+
+
 def cmd_check(args):
-    task = {t["id"]: t for t in load_tasks()}.get(args.task_id)
-    if task is None:
-        sys.exit(f"Unknown task id: {args.task_id}")
+    task = find_task(args.task_id)
     if not task.get("test"):
         sys.exit(f"{args.task_id} has no local tests (check it on the linked site, or by review).")
-    if not (WORK / f"{task['id']}.py").exists():
-        sys.exit(f"No solution yet. Run: python scripts/reps.py start {task['id']}")
+    solution = WORK / f"{task['id']}.py"
+    if not solution.exists():
+        sys.exit(f"No solution yet. Run: python3 scripts/reps.py start {task['id']}")
     env = dict(os.environ, PYTHONPATH=str(WORK), PYTHONDONTWRITEBYTECODE="1")
-    result = subprocess.run([sys.executable, str(ROOT / task["test"])], env=env)
+    try:
+        result = subprocess.run([sys.executable, str(ROOT / task["test"])], env=env,
+                                capture_output=True, text=True, timeout=CHECK_SECONDS)
+    except subprocess.TimeoutExpired:
+        sys.exit(f"The tests did not finish in {CHECK_SECONDS} seconds. Look for a loop that never ends.")
+    missing = missing_names(ROOT / task["test"], solution, task["id"])
+    if missing and "ImportError" in result.stderr:
+        # The tests could not even start: say what is missing instead of showing a traceback.
+        print(f"Not defined yet in {solution.name}: {', '.join(missing)}.")
+        print("The tests need these names. Write them, then run the check again.")
+        sys.exit(1)
+    sys.stdout.write(result.stdout)
+    sys.stderr.write(result.stderr)
     sys.exit(result.returncode)
 
 
+def next_state(state, result, day):
+    """Leitner: a clean result moves the task up one box, errors keeps the box, failed sends it back to box 1."""
+    state = state or {"box": 0, "seen": 0}
+    previous = max(state["box"], 1)
+    box = min(previous + 1, 5) if result == "clean" else previous if result == "errors" else 1
+    return {"box": box, "seen": state["seen"] + 1, "last": day.isoformat(),
+            "due": (day + timedelta(days=INTERVALS[box])).isoformat(), "last_result": result}
+
+
+def append_to_log(entry):
+    """The log is the record of truth: progress.json can be rebuilt from it. One line per result."""
+    DATA.mkdir(parents=True, exist_ok=True)
+    cut_short = LOG.exists() and LOG.stat().st_size > 0 and not LOG.read_bytes().endswith(b"\n")
+    with LOG.open("a", encoding="utf-8") as handle:
+        handle.write(("\n" if cut_short else "") + json.dumps(entry, ensure_ascii=False) + "\n")
+
+
 def cmd_record(args):
-    tasks = load_tasks()
-    task = {t["id"]: t for t in tasks}.get(args.task_id)
-    if task is None:
-        sys.exit(f"Unknown task id: {args.task_id}")
+    task = find_task(args.task_id)
     day = today_date(args)
     progress = load_json(PROGRESS, {})
-    state = progress.get(task["id"], {"box": 0, "seen": 0})
-    previous = max(state["box"], 1)
-    if args.result == "clean":
-        box = min(previous + 1, 5)
-    elif args.result == "errors":
-        box = previous
-    else:
-        box = 1
-    due = day + timedelta(days=INTERVALS[box])
-    progress[task["id"]] = {"box": box, "seen": state["seen"] + 1, "last": day.isoformat(),
-                            "due": due.isoformat(), "last_result": args.result}
-    save_json(PROGRESS, progress)
-    DATA.mkdir(parents=True, exist_ok=True)
     entry = {"ts": datetime.now().isoformat(timespec="seconds"), "date": day.isoformat(),
              "id": task["id"], "type": task["type"], "result": args.result}
     if args.note:
         entry["note"] = args.note
-    with LOG.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    append_to_log(entry)                              # the log first: progress can be rebuilt from it
+    state = next_state(progress.get(task["id"]), args.result, day)
+    progress[task["id"]] = state
+    save_json(PROGRESS, progress)
     if args.note:
-        if not BUG_LOG.exists():
-            BUG_LOG.write_text("# Bug log\n\nOne line per mistake. Read it before each session.\n\n", encoding="utf-8")
-        with BUG_LOG.open("a", encoding="utf-8") as handle:
-            handle.write(f"- {day.isoformat()} · `{task['id']}` · {args.result} · {args.note}\n")
-    print(f"Recorded {task['id']}: {args.result}. Box {box}, back on {due.isoformat()}.")
+        add_to_bug_log(day, f"`{task['id']}`", args.result, args.note)
+    print(f"Recorded {task['id']}: {args.result}. Box {state['box']}, back on {state['due']}.")
+
+
+def cmd_rebuild(args):
+    """Rebuild progress.json from the log, for when the file is lost or damaged. Cards marked known in the
+    fast pass are not in the log; they are kept only if the old file can still be read."""
+    known = {}
+    if PROGRESS.exists():
+        try:
+            old = json.loads(PROGRESS.read_text(encoding="utf-8"))
+            known = {i: s for i, s in old.items() if isinstance(s, dict) and s.get("last_result") == "known"}
+        except ValueError:
+            pass
+        shutil.copyfile(PROGRESS, PROGRESS.with_name("progress.before-rebuild.json"))
+    progress, replayed = {}, 0
+    for entry in read_log():
+        if entry.get("outside") or entry["result"] not in RESULTS:
+            continue
+        progress[entry["id"]] = next_state(progress.get(entry["id"]), entry["result"], date.fromisoformat(entry["date"]))
+        replayed += 1
+    for card_id, state in known.items():
+        progress.setdefault(card_id, state)
+    save_json(PROGRESS, progress)
+    mark_session_stale()
+    print(f"Rebuilt progress for {len(progress)} item(s) from {replayed} logged result(s)."
+          + (" The old file is kept as progress.before-rebuild.json." if PROGRESS.with_name("progress.before-rebuild.json").exists() else ""))
+
+
+def add_to_bug_log(day, what, result, note):
+    if not BUG_LOG.exists():
+        BUG_LOG.write_text("# Bug log\n\nOne line per mistake. Read it before each session.\n\n", encoding="utf-8")
+    with BUG_LOG.open("a", encoding="utf-8") as handle:
+        handle.write(f"- {day.isoformat()} · {what} · {result} · {note}\n")
+
+
+def cmd_outside(args):
+    """Practice done outside the tool: a puzzle site, a contest, a book. It is logged like any other
+    result, so it counts for the streak and, as a problem, for readiness. Nothing is scheduled to come back."""
+    day = today_date(args)
+    title = " ".join(args.title.split())
+    if not title:
+        sys.exit('Give the practice a title, for example: outside "Advent of Code, day 1" errors')
+    slug = "-".join("".join(ch if ch.isalnum() else " " for ch in title.lower()).split())[:40]
+    DATA.mkdir(parents=True, exist_ok=True)
+    entry = {"ts": datetime.now().isoformat(timespec="seconds"), "date": day.isoformat(),
+             "id": f"outside:{day.isoformat()}:{slug}", "type": args.type, "result": args.result,
+             "title": title, "outside": True}
+    if args.url:
+        entry["url"] = args.url
+    if args.note:
+        entry["note"] = args.note
+    append_to_log(entry)
+    if args.note:
+        add_to_bug_log(day, f"outside: {title}", args.result, args.note)
+    current, _ = streaks(read_log(), day)
+    print(f"Logged outside practice: {title} ({args.result}). It counts for your streak: {current} day(s).")
 
 
 def cmd_progress(args):
@@ -515,7 +694,7 @@ def cmd_import_anki(args):
                          "front": parts[0], "back": parts[1], "tags": ["anki"]})
         added += 1
     save_json(out, existing)
-    print(f"Imported {added} new card(s) into {out.relative_to(ROOT)} ({len(existing)} in total).")
+    print(f"Imported {added} new card(s) into {out} ({len(existing)} in total).")
 
 
 def cmd_triage(args):
@@ -541,12 +720,14 @@ def cmd_triage(args):
             progress[card_id] = {"box": 3, "seen": 0, "last": day.isoformat(), "due": due.isoformat(), "last_result": "known"}
             spread += 1
             added += 1
-        triage["weak"] = sorted(set(triage["weak"]) | set(args.weak or []) - set(progress))
+        # The weak list is a queue: first marked, first shown. A card that has been answered leaves it.
+        waiting = [i for i in triage["weak"] if i not in progress]
+        newly_weak = [i for i in dict.fromkeys(args.weak or []) if i not in progress and i not in waiting]
+        triage["weak"] = waiting + newly_weak
         save_json(PROGRESS, progress)
         save_json(TRIAGE, triage)
-        if TODAY.exists():
-            TODAY.unlink()
-        print(f"Marked {added} known and {len(args.weak or [])} weak.")
+        mark_session_stale()
+        print(f"Marked {added} known and {len(newly_weak)} weak.")
     unseen = [t for t in tasks if t["id"] not in progress and t["id"] not in triage["weak"]]
     unseen.sort(key=lambda t: (-t["_weight"], t.get("topic", ""), t["_order"]))
     pool = [t for t in unseen if not args.topic or t.get("topic") == args.topic]
@@ -571,8 +752,7 @@ def cmd_set(args):
     focus = load_json(FOCUS, {})
     focus.setdefault("settings", {})[args.name] = int(args.value)
     save_json(FOCUS, focus)
-    if TODAY.exists():
-        TODAY.unlink()
+    mark_session_stale()
     print(f"{args.name} = {args.value}. Now: {settings()}")
 
 
@@ -599,7 +779,7 @@ def cmd_flag(args):
     if args.target.startswith("topic:"):
         name = args.target[6:]
         if name not in {t.get("topic") for t in all_tasks}:
-            sys.exit(f"No topic called {name!r}. Run: python scripts/reps.py library")
+            sys.exit(f"No topic called {name!r}. Run: python3 scripts/reps.py library")
         topics = focus.setdefault("topics", {})
         if args.value == "default":
             topics.pop(name, None)
@@ -620,8 +800,7 @@ def cmd_flag(args):
         else:
             cards[args.target] = args.value
     save_json(FOCUS, focus)
-    if TODAY.exists():
-        TODAY.unlink()   # today's session is re-picked with the new flags
+    mark_session_stale()   # today's session is picked again around what is already done
     print(f"{args.target} -> {args.value}. Saved in {FOCUS}.")
 
 
@@ -632,7 +811,7 @@ def main():
     p = sub.add_parser("today", help="show today's session")
     p.add_argument("--json", action="store_true")
     p.add_argument("--refresh", action="store_true", help="re-pick today's session")
-    p.add_argument("--date", help="pretend today is YYYY-MM-DD (testing)")
+    p.add_argument("--date", type=a_date, help="pretend today is YYYY-MM-DD (testing)")
     p.set_defaults(func=cmd_today)
 
     p = sub.add_parser("start", help="copy a task's starter file into work/")
@@ -647,20 +826,32 @@ def main():
     p.add_argument("task_id")
     p.add_argument("result", choices=RESULTS)
     p.add_argument("--note", help="what went wrong, for the bug log")
-    p.add_argument("--date", help="record for YYYY-MM-DD (testing)")
+    p.add_argument("--date", type=a_date, help="record for YYYY-MM-DD (testing)")
     p.set_defaults(func=cmd_record)
+
+    p = sub.add_parser("outside", help="log practice done outside the tool, so it counts")
+    p.add_argument("title")
+    p.add_argument("result", choices=RESULTS)
+    p.add_argument("--type", choices=CODING, default="pattern", help="what kind of practice it was (default: a problem)")
+    p.add_argument("--url")
+    p.add_argument("--note", help="what went wrong, for the bug log")
+    p.add_argument("--date", type=a_date, help="the day it was done, YYYY-MM-DD (default: today)")
+    p.set_defaults(func=cmd_outside)
 
     p = sub.add_parser("progress", help="streak and progress bars")
     p.add_argument("--json", action="store_true")
-    p.add_argument("--date", help="pretend today is YYYY-MM-DD (testing)")
+    p.add_argument("--date", type=a_date, help="pretend today is YYYY-MM-DD (testing)")
     p.set_defaults(func=cmd_progress)
 
     p = sub.add_parser("study", help="deep dives: the next unit of a topic, or --list all of them")
     p.add_argument("--topic")
     p.add_argument("--list", action="store_true", help="every unit of the topic with its state")
     p.add_argument("--json", action="store_true")
-    p.add_argument("--date", help="pretend today is YYYY-MM-DD (testing)")
+    p.add_argument("--date", type=a_date, help="pretend today is YYYY-MM-DD (testing)")
     p.set_defaults(func=cmd_study)
+
+    p = sub.add_parser("rebuild", help="rebuild progress.json from the log, if it is lost or damaged")
+    p.set_defaults(func=cmd_rebuild)
 
     p = sub.add_parser("import-anki", help="import an Anki text export as theory cards")
     p.add_argument("file")
@@ -672,7 +863,7 @@ def main():
     p.add_argument("--known", nargs="*", metavar="ID")
     p.add_argument("--weak", nargs="*", metavar="ID")
     p.add_argument("--json", action="store_true")
-    p.add_argument("--date", help="pretend today is YYYY-MM-DD (testing)")
+    p.add_argument("--date", type=a_date, help="pretend today is YYYY-MM-DD (testing)")
     p.set_defaults(func=cmd_triage)
 
     p = sub.add_parser("set", help="personal session size: set theory_per_day 10")

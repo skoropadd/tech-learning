@@ -4,19 +4,22 @@ Tasks live in `tasks/*.json`. Files load in name order, and list order is the or
 
 ## Fields
 
-- Every task: `id` (unique), `type` (`warmup`, `theory`, `oop`, `debug`, `pattern` or `case`), `title`.
+- Every task: `id` (unique), `type` (`warmup`, `theory`, `oop`, `debug`, `pattern`, `case` or `unit`), `title`.
 - `warmup`: `prompt`, `expect`.
 - `theory` and `case`: `front`, `back`, optional `tags`.
 - `oop` and `debug`: `readme`, `starter`, `test`, `solution` (paths from the repo root).
-- `pattern`: a `url` to the problem, or `readme` + `test` + `solution` for a local one. Also `pattern` and `level`.
+- `pattern`: a `url` to the problem, or `readme` + `test` + `solution` for a local one. Also `level`, and a `pattern` or a `topic` to group it.
+- `"kind": "explain"` on a task: no tests. The README holds the code and the questions, and `answers` holds the output and the answers.
 
 ## Local coding tasks
 
-- The folder is `tasks/oop/<id>/` or `tasks/patterns/<id>/` with `README.md`, `starter.py` (optional) and `test.py`.
+- The folder is `tasks/oop/<id>/`, `tasks/patterns/<id>/`, `tasks/mlcoding/<id>/` or `tasks/review/<id>/`, with `README.md`, `starter.py` (optional) and `test.py`.
 - `test.py` imports from a module named exactly `<id>` and ends with `run(globals())` from `tasks/_runner.py`.
-- The README opens with theory in three lines, then the task.
+- A task that teaches something new opens with the theory in a few lines, then the task. A task that only applies it goes straight to the task. Use other names in the theory than in the task, so the theory doesn't hold lines of the answer.
+- The README names everything the tests use: every class, function, method, attribute, exception type and exact value. What a learner could only find by reading the tests is a defect.
 - Verify before adding: the solution passes the tests and the starter fails them.
 - For a `debug` task, state the number of bugs in the README and list them at the top of the solution file.
+- For an `explain` task, no later question may give away the answer to an earlier one.
 
 ## Variants
 
@@ -24,13 +27,13 @@ When the bug log shows a repeated mistake, write one new task that needs the sam
 
 ## Cards
 
-A card is a `theory` task. Besides `front` and `back` it has a `title` (the front, cut to about 70 characters), a `track`, a `topic` that already exists (`python scripts/reps.py library` lists them) and `"status": "active"`.
+A card is a `theory` task. Besides `front` and `back` it has a `title` (the front, cut to about 70 characters), a `track`, a `topic` that already exists (`python3 scripts/reps.py library` lists them) and `"status": "active"`.
 
 - **Where it goes.** A card made from the learner's own gaps goes in `tasks/62_gaps_personal.json`, with ids `gap_001`, `gap_002` and so on. Create the file if it isn't there. Any `tasks/*_personal.json` is personal and is not committed. A card for the shared bank goes in the file for its kind.
-- **A new card.** Set `"source"` to where it came from, for example `"session 2026-11-30"`. Then run `python scripts/reps.py triage --weak <id>`, so it comes first among the new cards.
+- **A new card.** Set `"source"` to where it came from, for example `"session 2026-11-30"`. Then run `python3 scripts/reps.py triage --weak <id>`, so it comes first among the new cards.
 - **Rewording a card.** Keep the id, so the progress recorded for it carries over.
 - **Splitting a card.** The original id keeps the first idea. The second idea becomes a new card with a new id, right after it in the same file.
-- **Dropping a card.** Don't delete it. Run `python scripts/reps.py flag <id> off`.
+- **Dropping a card.** Don't delete it. Run `python3 scripts/reps.py flag <id> off`.
 
 Propose first, change after a yes. The rules for when to propose are in `modes/_tutor.md`.
 
@@ -49,4 +52,4 @@ Keep one note per topic in `profile/sources/<topic>.md`: where the source is (a 
 
 ## After adding
 
-Run `python tests/test_reps.py`. It checks that every referenced file exists.
+Run `python3 tests/test_reps.py`. It checks that every card is complete, that every referenced file exists, that every solution passes its tests and that every starter fails them.

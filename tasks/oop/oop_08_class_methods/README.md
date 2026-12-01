@@ -1,13 +1,13 @@
 # oop_08 · Class attributes, class methods and static methods
 
 **Theory in four lines**
-- A class attribute lives on the class and is shared. `self.count += 1` reads the shared value but **writes an instance attribute**, so the shared one never moves. Write `Customer.count += 1` or use `cls`.
+- A class attribute lives on the class and is shared. `self.count += 1` reads the shared value but **writes an instance attribute**, so the shared one never moves. Write `Customer.count += 1`.
 - `@classmethod` receives the class as `cls`. Typical use: a second constructor, `Customer.from_row(...)`. Return `cls(...)`, not `Customer(...)`, so subclasses get their own type.
 - `@staticmethod` receives neither `self` nor `cls`: a plain helper that belongs with the class.
 - Ask what the method needs: this object → instance method; the class → class method; neither → static method.
 
 **Task.** Write `Customer` and `BusinessCustomer(Customer)`.
-- `Customer(customer_id, country)`. Class attribute `count` goes up by one for every customer created, **including** business customers.
+- `Customer(customer_id, country)` stores both under those names. Class attribute `count` goes up by one for every customer created, **including** business customers.
 - Class attribute `high_risk = {"XX", "YY"}` (a set of country codes).
 - Static method `valid_id(text)`: `True` when the text is "C" followed by exactly five digits.
 - `__init__` raises `ValueError` when the id is not valid.

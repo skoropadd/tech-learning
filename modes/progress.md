@@ -1,6 +1,6 @@
 # Mode: progress
 
-Run `python scripts/reps.py progress --json` and report it plainly:
+Run `python3 scripts/reps.py progress --json` and report it plainly:
 
 - the streak, the longest streak and days practised this week
 - one line per pillar: mastered out of total, and how many seen

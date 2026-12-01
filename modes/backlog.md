@@ -48,7 +48,7 @@ Then offer one pass over Parked: anything they no longer want moves to Dropped.
 
 - Only one item is in Now. To start another, the current one first moves to Done, or back to Next or Parked. The learner says which.
 - Starting an item that has a source means a deep dive on it (`modes/study.md`). Write the topic name on the item's line.
-- When every unit of the topic is done (`python scripts/reps.py study --topic <topic>`), or the learner says they are finished, propose moving the item to Done with the date.
+- When every unit of the topic is done (`python3 scripts/reps.py study --topic <topic>`), or the learner says they are finished, propose moving the item to Done with the date.
 
 ## Rules
 

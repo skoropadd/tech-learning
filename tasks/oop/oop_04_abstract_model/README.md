@@ -7,7 +7,7 @@
 
 **Task.**
 - `Model`: an abstract base class with abstract methods `fit(self, X, y)` and `predict(self, X)`. It also has a normal method `score(self, X, y)` that returns the mean absolute error of `predict(X)` against `y`.
-- `MeanModel(Model)`: `fit` stores the mean of `y` and returns `self`; `predict` returns that mean once for every row of `X`.
+- `MeanModel(Model)`: `fit` stores the mean of `y` and returns `self`; `predict` returns a list with that mean once for every row of `X`.
 - `Model()` must raise `TypeError`. So must a subclass that only implements `fit`.
 
 This is the shape of a classic live-coding task: a concrete class implementing an abstract interface.

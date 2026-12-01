@@ -5,11 +5,11 @@ so the daily session spends its time on the weak ones. Read `modes/_tutor.md` fi
 
 ## Flow
 
-1. Run `python scripts/reps.py triage --json --limit 15` (add `--topic <name>` if they want one topic).
+1. Run `python3 scripts/reps.py triage --json --limit 15` (add `--topic <name>` if they want one topic).
 2. Show the batch as a numbered list: number, then the front. No backs, no ids, no commentary.
 3. Ask for one line back: the numbers they are NOT sure about. Everything else in the batch counts as known.
    The test to give them: "Could you say the answer in one sentence right now?" If they hesitate, it is weak.
-4. Record with one command: `python scripts/reps.py triage --known <ids> --weak <ids>`.
+4. Record with one command: `python3 scripts/reps.py triage --known <ids> --weak <ids>`.
 5. Show the summary line (left, known, weak) and ask whether to continue. Stop whenever they say so; the pass can be resumed any day.
 
 ## Rules
