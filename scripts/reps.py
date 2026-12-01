@@ -62,11 +62,12 @@ WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 SLOTS = ("warmup", "theory", "main", "redo", "case")
 
 # A course is a set of tasks plus the shape of a day: which parts a session has and what goes in them.
-# Shared courses live in config/courses/, your own in profile/courses/. A task with no "course" field
-# belongs to the default course.
+# Shared courses live in config/courses/, your own in profile/courses/. Nobody is put in a course: a new
+# person chooses one, or makes their own. A task with no "course" field belongs to the ready-made course
+# the tool ships with.
 COURSES = ROOT / "config" / "courses"
 MY_COURSES = PROFILE / "courses"
-DEFAULT_COURSE = "interview"
+BUNDLED_COURSE = "interview"
 # What a new course looks like until its owner says otherwise: cards and study units, nothing else.
 NEW_COURSE = {
     "title": "",
@@ -186,7 +187,7 @@ def today_date(args):
 
 def course_names():
     found = {path.stem for folder in (COURSES, MY_COURSES) if folder.exists() for path in folder.glob("*.json")}
-    return sorted(found | {DEFAULT_COURSE})
+    return sorted(found | {BUNDLED_COURSE})
 
 
 def load_recipe(course):
@@ -202,17 +203,32 @@ def load_recipe(course):
              f"Make one with: python3 scripts/reps.py course new {course}")
 
 
+def course_list():
+    tasks = load_tasks()
+    return [{"name": name, "title": load_recipe(name)["title"], "items": len(in_course(tasks, name)),
+             "yours": (MY_COURSES / f"{name}.json").exists()} for name in course_names()]
+
+
 def active_course(args=None):
-    """The course a command works on: --course, else the one chosen with `course use`, else the default."""
-    return getattr(args, "course", None) or load_json(FOCUS, {}).get("course") or DEFAULT_COURSE
+    """The course a command works on: --course, else the one chosen with `course use`. There is no
+    default: someone who has not chosen yet is told how to, and is not dropped into a course."""
+    course = getattr(args, "course", None) or load_json(FOCUS, {}).get("course")
+    if course:
+        return course
+    ready = "\n".join(f"  {c['name']:<14} {c['title'] or '-'} ({c['items']} items)" for c in course_list())
+    sys.exit("No course is in use yet. A course is what you are here to learn, with its own shape of day.\n\n"
+             f"Ready to use:\n{ready}\n\n"
+             "Use one:        python3 scripts/reps.py course use NAME\n"
+             "Make your own:  python3 scripts/reps.py course new NAME\n"
+             "With Claude:    say what you want to learn, and it sets a course up with you (modes/setup.md).")
 
 
 def in_course(tasks, course):
-    return [t for t in tasks if t.get("course", DEFAULT_COURSE) == course]
+    return [t for t in tasks if t.get("course", BUNDLED_COURSE) == course]
 
 
 def today_file(course):
-    return TODAY if course == DEFAULT_COURSE else DATA / f"today.{course}.json"
+    return TODAY if course == BUNDLED_COURSE else DATA / f"today.{course}.json"
 
 
 def practice_days():
@@ -231,7 +247,7 @@ def is_due(task, progress, day):
 def settings(recipe):
     """Session sizes. The course gives the number of cards; your own theory_per_day and theory_reviews
     (reps.py set ...) apply to the default course."""
-    personal = load_json(FOCUS, {}).get("settings", {}) if recipe["name"] == DEFAULT_COURSE else {}
+    personal = load_json(FOCUS, {}).get("settings", {}) if recipe["name"] == BUNDLED_COURSE else {}
     per_day = int(personal.get("theory_per_day", recipe["cards_per_day"]))
     reviews = int(personal.get("theory_reviews", max(1, round(per_day * 0.6))))
     return {"theory_per_day": per_day, "theory_reviews": min(reviews, per_day)}
@@ -255,7 +271,7 @@ def pick_session(tasks, progress, day, keep=None, recipe=None):
     """Today's session for one course: `tasks` are that course's tasks and `recipe` is the shape of its day.
     `keep` holds, per slot, the items already done today: they stay in the session and use up their
     places, so a re-pick in the middle of a day never hands out a second helping."""
-    recipe = recipe or load_recipe(DEFAULT_COURSE)
+    recipe = recipe or load_recipe(BUNDLED_COURSE)
     keep = {slot: list((keep or {}).get(slot, [])) for slot in SLOTS}
     by_type = {name: [t for t in tasks if t["type"] == name] for name in TYPES}
     chosen = {task_id for ids in keep.values() for task_id in ids}
@@ -413,7 +429,7 @@ def bar(done, total, width=20):
 
 
 def progress_report(tasks, progress, log, day, recipe=None):
-    recipe = recipe or load_recipe(DEFAULT_COURSE)
+    recipe = recipe or load_recipe(BUNDLED_COURSE)
     days = practice_days()
     current, longest = streaks(log, day, days)
     week_start = day - timedelta(days=day.weekday())
@@ -495,8 +511,7 @@ def cmd_today(args):
         print(json.dumps({"date": session["date"], "course": recipe["name"], "session": full, "progress": report},
                          indent=2, ensure_ascii=False))
         return
-    course = "" if recipe["name"] == DEFAULT_COURSE else f"  ·  {recipe['title'] or recipe['name']}"
-    print(f"Session for {day.strftime('%A %d %B %Y')}{course}")
+    print(f"Session for {day.strftime('%A %d %B %Y')}  ·  {recipe['title'] or recipe['name']}")
     print_progress(report)
     labels = {"warmup": "Warm-up", "theory": "Theory cards", "main": "Main task", "redo": "Redo", "case": "Case card"}
     if not any(i in index for slot in SLOTS for i in session.get(slot, [])):
@@ -845,7 +860,7 @@ def cmd_set(args):
     focus.setdefault("settings", {})[args.name] = int(args.value)
     save_json(FOCUS, focus)
     mark_session_stale()
-    print(f"{args.name} = {args.value}. Now: {settings(load_recipe(DEFAULT_COURSE))}")
+    print(f"{args.name} = {args.value}. Now: {settings(load_recipe(BUNDLED_COURSE))}")
 
 
 def describe_course(recipe):
@@ -866,15 +881,20 @@ def cmd_course(args):
                                    main units|week|none | case off|daily|<weekday> |
                                    week.<weekday> pattern|oop|debug|free|unit|none | order main,theory,..."""
     focus = load_json(FOCUS, {})
-    in_use = focus.get("course") or DEFAULT_COURSE
+    in_use = focus.get("course")
     if args.action == "list":
-        tasks = load_tasks()
-        for name in course_names():
-            recipe = load_recipe(name)
-            count = len(in_course(tasks, name))
-            mine = "yours" if (MY_COURSES / f"{name}.json").exists() else "shared"
-            print(f"{'*' if name == in_use else ' '} {name:<16} {recipe['title'] or '-':<36} {count:>4} items   {mine}")
-        print("* = the course in use. Change it with: python3 scripts/reps.py course use NAME")
+        courses = course_list()
+        if args.json:
+            print(json.dumps({"in_use": in_use, "courses": courses}, indent=2, ensure_ascii=False))
+            return
+        for c in courses:
+            print(f"{'*' if c['name'] == in_use else ' '} {c['name']:<16} {c['title'] or '-':<36} {c['items']:>4} items   "
+                  f"{'yours' if c['yours'] else 'ready-made'}")
+        if in_use:
+            print("* = the course in use. Change it with: python3 scripts/reps.py course use NAME")
+        else:
+            print("No course is in use yet. Choose one with: python3 scripts/reps.py course use NAME"
+                  "   or make your own: python3 scripts/reps.py course new NAME")
         return
     if not args.name:
         sys.exit("Give the course a name, for example: course new databricks")
@@ -899,7 +919,7 @@ def cmd_course(args):
                 print("  " + line)
         return
     if args.action == "use":
-        focus.pop("course", None) if name == DEFAULT_COURSE else focus.__setitem__("course", name)
+        focus["course"] = name
         save_json(FOCUS, focus)
         print(f"Now using the course {name!r}. Commands work on it unless you add --course.")
         return
@@ -913,7 +933,7 @@ def cmd_course(args):
         saved["title"] = value
     elif key == "cards_per_day" and value.isdigit() and int(value) >= 1:
         saved["cards_per_day"] = int(value)
-        if name == DEFAULT_COURSE:                      # keep the older setting in step with it
+        if name == BUNDLED_COURSE:                      # keep the older setting in step with it
             focus.setdefault("settings", {})["theory_per_day"] = int(value)
             save_json(FOCUS, focus)
     elif key in ("warmup", "redo") and value in on_off:

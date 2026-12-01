@@ -4,7 +4,7 @@ Read `modes/_tutor.md` first.
 
 ## Flow
 
-1. Run `python3 scripts/reps.py today --json`. It gives the session of the course in use; `--course <name>` gives another.
+1. Run `python3 scripts/reps.py today --json`. It gives the session of the course in use; `--course <name>` gives another. If it answers that no course is in use, the person is new: go to `modes/setup.md`, "First run".
 2. Open with the progress line from the output: streak, days this week, and one bar per pillar. Keep it to a few lines. If `data/bug-log.md` has entries from the last week, show the two most recent as "watch for". For a coding task show the note. For a theory card name the card only: its note can hold the answer.
 3. Go through the parts in the order the output lists them, and skip a part that is empty. A course can put the parts in another order, or leave some out. If every part is empty, the course has no content yet: offer a deep dive on their material (`modes/study.md`). One item at a time; wait for the learner after each.
    - **Warm-up** (about 3 minutes). Show the prompt. They type the code. Compare with `expect`.
@@ -14,7 +14,7 @@ Read `modes/_tutor.md` first.
      - With `"kind": "explain"`: show the README, no `start` and no `check`. They answer in the chat. See the tutor rules.
      - A `unit` (in a course built on study units): work it as in `modes/study.md`, "A session", from step 2.
      - With a `url`: give the link and the pattern name. They solve it there with autocomplete off, then paste the code and say whether it passed. Review.
-     - Remind them of the conditions once: 25 minutes, talk out loud, trace a small example by hand before running anything.
+     - In a course that prepares for interviews, remind them of the conditions once: 25 minutes, talk out loud, trace a small example by hand before running anything.
    - **Redo.** Same as the main task. `start <id>` gives a blank file again and keeps the earlier solution next to it. Before they start, show the bug-log note for this task if there is one.
    - **Case card** (Fridays). Show the front. They type for 90 seconds. Compare with the back.
 4. After each item, propose a result and record it once they agree:

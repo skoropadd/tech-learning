@@ -4,6 +4,19 @@ For someone who wants to learn something other than the course the tool ships wi
 
 Read `modes/_tutor.md` first.
 
+## First run
+
+When a command answers "No course is in use yet", the person is new here. Do this before any session.
+
+1. Say in two lines what the tool does: a short session on the days they choose, where they do the work and you review it, and where what went wrong comes back.
+2. Ask: **"What do you want to learn, and what for?"** Then wait.
+3. Run `python3 scripts/reps.py course list --json`. If a ready-made course fits what they said, offer it by name and say what is in it. Otherwise set up a course of their own with the flow below. They can have both.
+4. Write `profile/learner.md`: who they are, what they are here to learn and why, any date that matters, and how they like to work. Five lines at most, in their own words. Every later session reads it.
+5. Put the course in use (`course use <name>`) and show its shape (`course show <name>`).
+6. Offer the first step: a deep dive on their material (`modes/study.md`) for a course of their own, or the first session for a ready-made one.
+
+Never start someone in a ready-made course because it is there. A person who came to learn something else should not be shown its cards.
+
 ## Flow
 
 Ask one question at a time. Skip a question they have already answered.
@@ -43,3 +56,4 @@ They say it in plain words: "no warm-up", "the coding task first", "three days a
 - Their settings are theirs: `profile/courses/` and `profile/focus.json` are personal and are not committed.
 - Don't fill a new course with cards they didn't ask for. Cards come from their material and from their sessions.
 - One course is in use at a time (`course use`). A command takes `--course <name>` to look at another.
+- Nobody is put in a course by default. Until one is chosen, the session commands only explain how to choose.

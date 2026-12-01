@@ -13,7 +13,13 @@ sys.path.insert(0, str(ROOT / "tasks"))
 from _runner import run  # noqa: E402
 
 
-def reps(tmp, *args, **extra_env):
+def reps(tmp, *args, first_run=False, **extra_env):
+    """Run the script in a scratch folder. The learner has chosen the ready-made course, as every test
+    that is not about a first run assumes."""
+    focus = Path(tmp) / "profile" / "focus.json"
+    if not first_run and not focus.exists():
+        focus.parent.mkdir(parents=True, exist_ok=True)
+        focus.write_text(json.dumps({"course": "interview"}), encoding="utf-8")
     env = dict(os.environ, REPS_DATA_DIR=str(Path(tmp) / "data"), REPS_WORK_DIR=str(Path(tmp) / "work"),
                REPS_PROFILE_DIR=str(Path(tmp) / "profile"), **extra_env)
     env.pop("REPS_TASKS_DIR", None)
@@ -455,6 +461,22 @@ def test_what_you_solved_before_is_personal_and_decides_the_leetcode_goal():
         assert solved_here() == 0                                                           # unless you had solved it before
         assert reps(tmp, "flag", "pat_01_two_sum", "new").returncode == 0
         assert solved_here() == 1
+
+
+def test_a_new_person_is_asked_to_choose_a_course_and_is_not_dropped_into_one():
+    with tempfile.TemporaryDirectory() as tmp:
+        for command in (["today"], ["progress"], ["study"], ["triage"]):
+            out = reps(tmp, *command, first_run=True)
+            assert out.returncode != 0 and "No course is in use yet" in out.stderr and "Traceback" not in out.stderr
+        listed = json.loads(reps(tmp, "course", "list", "--json", first_run=True).stdout)
+        assert listed["in_use"] is None and [c["name"] for c in listed["courses"]] == ["interview"]
+        assert reps(tmp, "course", "new", "rust", "--title", "Rust", first_run=True).returncode == 0
+        assert reps(tmp, "course", "use", "rust", first_run=True).returncode == 0
+        mine = reps(tmp, "today", "--date", "2026-12-02", first_run=True)
+        assert mine.returncode == 0 and "Rust" in mine.stdout and "Nothing here yet" in mine.stdout
+        assert reps(tmp, "course", "use", "interview", first_run=True).returncode == 0     # the ready-made one is a choice too
+        ready = json.loads(reps(tmp, "today", "--json", "--date", "2026-12-02", first_run=True).stdout)
+        assert ready["course"] == "interview" and ready["session"]["warmup"]
 
 
 run(globals())

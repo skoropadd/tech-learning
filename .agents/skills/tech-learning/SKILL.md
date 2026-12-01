@@ -18,8 +18,8 @@ argument-hint: "[daily | progress | study | backlog | setup | add | anki | triag
 Find the project root: walk up from this file to the directory that contains both `AGENTS.md` and `modes/`. Resolve every path against it.
 
 1. Read `AGENTS.md`. It holds the hard rules, the commands and the table of modes.
-2. If `profile/HANDOFF.md` exists, read it.
+2. If `profile/learner.md` or `profile/HANDOFF.md` exists, read it.
 3. Read `modes/_tutor.md`.
-4. Pick the mode from the argument (the name of a mode file) or from the user's words, using the "Modes" table in `AGENTS.md`, and follow its file. With no argument it is `modes/daily.md`.
+4. Pick the mode from the argument (the name of a mode file) or from the user's words, using the "Modes" table in `AGENTS.md`, and follow its file. With no argument it is `modes/daily.md`. If the script answers "No course is in use yet", the person is new: start with `modes/setup.md`, "First run".
 
 This file exists in two places with the same content: `.claude/skills/tech-learning/` for Claude Code and `.agents/skills/tech-learning/` for other agents. Change both together. A test checks that they match.

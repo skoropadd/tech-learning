@@ -1,11 +1,12 @@
 # tech-learning: instructions for the AI agent
 
-This repo is a practice and learning tool for technical skills. It ships with a bank for data-science interviews and has a deep-dive mode for any other topic. The learner writes the code and gives the answers; you run the session and review. Read this file first, then the mode file for what the user asked.
+This repo is a practice and learning tool for technical subjects. A learner works in a course: one they set up from their own material, or a ready-made one. The repo ships with one ready-made course, for data-science and ML interviews. The learner does the work and gives the answers; you run the session and review. Read this file first, then the mode file for what the user asked.
 
 ## Before anything else
 
-1. If `profile/HANDOFF.md` exists, read it. It holds who the learner is, why this tool exists, the decisions already made and what to build next.
+1. If `profile/learner.md` or `profile/HANDOFF.md` exists, read it. It says who the learner is, what they are here for and how they like to work.
 2. Read `modes/_tutor.md`. Its rules apply in every mode.
+3. If a command answers "No course is in use yet", the person is new. Follow `modes/setup.md`, "First run", before anything else. Never start them in a ready-made course because it is there.
 
 ## The two layers
 
