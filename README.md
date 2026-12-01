@@ -53,6 +53,8 @@ You need [Claude Code](https://claude.com/claude-code) and Python 3.9 or later. 
 |---|---|
 | "daily practice" | Today's session: a warm-up, theory cards, a coding task and a redo |
 | "deep dive on" and a topic | You learn a topic from a source you bring, one unit per session |
+| "save this for later" | A link or a file goes into your learning backlog, in one line |
+| "clean my backlog" | You sort what you saved: next, parked or dropped |
 | "fast pass" | You sort the cards you haven't seen into known and weak, 15 at a time |
 | "progress" | Your streak, the progress bars and the mistakes that repeat |
 | "add tasks" or "make a card" | The bank grows |
@@ -91,6 +93,14 @@ python3 scripts/reps.py study --topic rag --list   # every unit of a topic and h
 ```
 
 The cards go into the same bank, so your daily session picks them up. Units never appear in the daily session. A unit that went wrong comes back at a later deep dive. Your units and notes stay in personal files that are not committed.
+
+## A backlog for later
+
+Most people save courses, talks and articles to look at later, and then lose them. Say **"save this for later"** with a link or a file, and it goes into one list, `profile/backlog.md`, in one line with the reason you wanted it.
+
+The list has a shape: one thing in Now, a short ordered Next, and Parked for what you keep on purpose but don't plan. Saving is cheap. Starting is a decision, and only one thing is started at a time. Starting an item means a deep dive on it. Say **"clean my backlog"** to sort what you saved. Nothing is deleted: what you give up moves to Dropped.
+
+The file is yours. You can edit it by hand, and it is not committed.
 
 ## Making the bank yours
 
