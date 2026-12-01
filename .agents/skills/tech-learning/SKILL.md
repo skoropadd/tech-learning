@@ -1,15 +1,17 @@
 ---
-name: interview-reps
+name: tech-learning
 description: >-
-  Daily interview practice session: theory cards, OOP exercises and pattern
-  problems, with spaced repetition, a streak and code review. Use when the user
-  says "daily practice", "today's session", "let's practise", asks for their
-  streak or progress, wants to add tasks, make, refine or split a card, import
-  Anki cards, or wants to change the practice tool itself.
-argument-hint: "[daily | progress | add | anki | triage | develop]"
+  Practice and learning sessions for technical skills: theory cards, coding
+  exercises and pattern problems, with spaced repetition, a streak and code
+  review, plus deep dives into a topic from a source the user brings. Use when
+  the user says "daily practice", "today's session", "let's practise", asks for
+  their streak or progress, wants a deep dive into a topic, wants to add tasks,
+  make, refine or split a card, import Anki cards, or wants to change the tool
+  itself.
+argument-hint: "[daily | progress | study | add | anki | triage | develop]"
 ---
 
-# interview-reps: router
+# tech-learning: router
 
 Find the project root: walk up from this file to the directory that contains both `AGENTS.md` and `modes/`. Resolve every path against it.
 
@@ -22,6 +24,7 @@ Find the project root: walk up from this file to the directory that contains bot
 |---|---|
 | empty, `daily`, "daily practice", "today" | `modes/daily.md` |
 | `progress`, "streak", "how am I doing" | `modes/progress.md` |
+| `study`, "deep dive", "study this", "learn a topic from this source" | `modes/study.md` |
 | `add`, "new tasks", "make a variant", "make a card", "refine or split a card" | `modes/add.md` |
 | `anki`, "import my cards" | `modes/anki.md` |
 | `triage`, "fast pass", "I know most of these cards" | `modes/triage.md` |

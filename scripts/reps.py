@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""interview-reps: the deterministic core.
+"""tech-learning: the deterministic core.
 
 Decides what is due today, records results, runs task tests and reports
 progress. Standard library only, so it runs on any Python 3.9+.
@@ -9,6 +9,7 @@ progress. Standard library only, so it runs on any Python 3.9+.
     python scripts/reps.py check <task_id>  # run the task's tests against work/
     python scripts/reps.py record <task_id> clean|errors|failed [--note "..."]
     python scripts/reps.py progress         # streak, progress bars, readiness
+    python scripts/reps.py study --topic <name> # deep dives: the next unit of a topic
     python scripts/reps.py library              # what is in the rotation, per topic
     python scripts/reps.py flag <id|topic:name> on|off   # personal flags (profile/focus.json)
     python scripts/reps.py import-anki <file>   # turn an Anki text export into theory cards
@@ -27,7 +28,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TASKS_DIR = ROOT / "tasks"
+TASKS_DIR = Path(os.environ.get("REPS_TASKS_DIR", ROOT / "tasks"))
 DATA = Path(os.environ.get("REPS_DATA_DIR", ROOT / "data"))
 WORK = Path(os.environ.get("REPS_WORK_DIR", ROOT / "work"))
 PROGRESS = DATA / "progress.json"
@@ -49,7 +50,7 @@ CASE_DAY = 4            # one case card on Fridays
 THEORY_PER_DAY = 5      # default; override with: reps.py set theory_per_day 10
 THEORY_REVIEWS = 3     # at most this many review cards before new ones are added
 
-TYPES = ("warmup", "theory", "oop", "debug", "pattern", "case")
+TYPES = ("warmup", "theory", "oop", "debug", "pattern", "case", "unit")
 CODING = ("warmup", "oop", "debug", "pattern")
 RESULTS = ("clean", "errors", "failed")
 PILLARS = {
@@ -57,6 +58,7 @@ PILLARS = {
     "OOP": ("oop", "debug"),
     "Problems": ("pattern",),
     "Fluency": ("warmup",),
+    "Study": ("unit",),        # deep-dive units: never in the daily session, see cmd_study
 }
 
 
@@ -284,6 +286,8 @@ def progress_report(tasks, progress, log, day):
     pillars = {}
     for name, kinds in PILLARS.items():
         group = [t for t in tasks if t["type"] in kinds]
+        if not group:
+            continue                     # a pillar with nothing in it is not shown
         seen = [t for t in group if t["id"] in progress]
         mastered = [t for t in seen if progress[t["id"]]["box"] >= MASTERED_BOX]
         pillars[name] = {"total": len(group), "seen": len(seen), "mastered": len(mastered)}
@@ -431,6 +435,67 @@ def cmd_progress(args):
         print_progress(report)
 
 
+def next_unit(units, progress, day):
+    """The unit to work on now. One that went wrong and is due again comes first, then the next new
+    unit. A clean one comes back only when no new unit is left."""
+    due = sorted((u for u in units if u["id"] in progress and is_due(u, progress, day)),
+                 key=lambda u: (progress[u["id"]]["due"], u["_order"]))
+    wrong = [u for u in due if progress[u["id"]]["last_result"] != "clean"]
+    new = [u for u in units if u["id"] not in progress]
+    if wrong:
+        return wrong[0], "went wrong last time"
+    if new:
+        return new[0], "new"
+    if due:
+        return due[0], "revisit"
+    return None, "nothing due"
+
+
+def cmd_study(args):
+    """Deep dives: units made from a source, worked one at a time.
+    study                    the topics that have units, and the next unit of each
+    study --topic T          the next unit of one topic
+    study --topic T --list   every unit of the topic with its state"""
+    progress = load_json(PROGRESS, {})
+    day = today_date(args)
+    topics = {}
+    for unit in load_tasks():
+        if unit["type"] == "unit":
+            topics.setdefault(unit.get("topic", "unit"), []).append(unit)
+    if args.topic and args.topic not in topics:
+        sys.exit(f"No units for topic {args.topic!r}. Topics with units: {', '.join(sorted(topics)) or 'none yet'}.")
+
+    def public(unit):
+        state = progress.get(unit["id"], {})
+        return dict({k: v for k, v in unit.items() if not k.startswith("_")},
+                    box=state.get("box", 0), last_result=state.get("last_result"), due=state.get("due"))
+
+    report = []
+    for name in ([args.topic] if args.topic else sorted(topics)):
+        unit, why = next_unit(topics[name], progress, day)
+        entry = {"topic": name, "total": len(topics[name]),
+                 "done": sum(1 for u in topics[name] if u["id"] in progress),
+                 "why": why, "next": public(unit) if unit else None}
+        if args.list:
+            entry["units"] = [public(u) for u in topics[name]]
+        report.append(entry)
+    if args.json:
+        print(json.dumps({"date": day.isoformat(), "topics": report}, indent=2, ensure_ascii=False))
+        return
+    if not report:
+        print("No units yet. A deep dive makes them from a source: see modes/study.md.")
+    for entry in report:
+        print(f"{entry['topic']}: {entry['done']} of {entry['total']} units done")
+        for unit in entry.get("units", []):
+            mark = {"clean": "x", "errors": "~", "failed": "~"}.get(unit["last_result"], " ")
+            back = f"  (back on {unit['due']})" if unit["due"] else ""
+            print(f"  [{mark}] {unit['id']}  {unit['title']}{back}")
+        if entry["next"]:
+            print(f"  next ({entry['why']}): {entry['next']['id']}  {entry['next']['title']}")
+        else:
+            print("  nothing due: every unit is done for now")
+
+
 def cmd_import_anki(args):
     """Anki 'Notes in Plain Text' export (tab-separated) or 'Front;Back' lines -> theory cards."""
     source = Path(args.file)
@@ -561,7 +626,7 @@ def cmd_flag(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="interview-reps: daily practice scheduler")
+    parser = argparse.ArgumentParser(description="tech-learning: practice scheduler")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("today", help="show today's session")
@@ -589,6 +654,13 @@ def main():
     p.add_argument("--json", action="store_true")
     p.add_argument("--date", help="pretend today is YYYY-MM-DD (testing)")
     p.set_defaults(func=cmd_progress)
+
+    p = sub.add_parser("study", help="deep dives: the next unit of a topic, or --list all of them")
+    p.add_argument("--topic")
+    p.add_argument("--list", action="store_true", help="every unit of the topic with its state")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--date", help="pretend today is YYYY-MM-DD (testing)")
+    p.set_defaults(func=cmd_study)
 
     p = sub.add_parser("import-anki", help="import an Anki text export as theory cards")
     p.add_argument("file")

@@ -1,6 +1,6 @@
-# interview-reps: instructions for the AI agent
+# tech-learning: instructions for the AI agent
 
-This repo is a daily practice tool for data-science interviews. The learner writes code by hand; you run the session and review. Read this file first, then the mode file for what the user asked.
+This repo is a practice and learning tool for technical skills. It ships with a bank for data-science interviews and has a deep-dive mode for any other topic. The learner writes the code and gives the answers; you run the session and review. Read this file first, then the mode file for what the user asked.
 
 ## Before anything else
 
@@ -10,7 +10,7 @@ This repo is a daily practice tool for data-science interviews. The learner writ
 ## The two layers
 
 - **System layer** (versioned, shareable): `scripts/`, `tasks/`, `solutions/`, `modes/`, `tests/`, the skill, `README.md`, this file.
-- **User layer** (personal, never committed): `data/`, `work/`, `profile/`, `anki/` exports, `tasks/theory_anki.json`.
+- **User layer** (personal, never committed): `data/`, `work/`, `profile/`, `anki/` exports, `tasks/theory_anki.json`, `tasks/*_personal.json`.
 
 Never put personal details in the system layer.
 
@@ -28,6 +28,7 @@ Never put personal details in the system layer.
 |---|---|
 | "daily practice", "today", "let's practise", no argument | `modes/daily.md` |
 | "progress", "streak", "how am I doing" | `modes/progress.md` |
+| "deep dive", "study this", "learn a topic from this source" | `modes/study.md` |
 | "add tasks", "new problems", "make a variant", "make a card", "refine or split a card" | `modes/add.md` |
 | "import my Anki cards" | `modes/anki.md` |
 | "fast pass", "triage my cards", "I know most of these" | `modes/triage.md` |
@@ -41,6 +42,7 @@ python scripts/reps.py start <task_id>
 python scripts/reps.py check <task_id>
 python scripts/reps.py record <task_id> clean|errors|failed --note "what went wrong"
 python scripts/reps.py progress --json
+python scripts/reps.py study [--topic T] [--list] [--json]
 python scripts/reps.py import-anki <file>
 python scripts/reps.py triage [--topic T] [--known ID ...] [--weak ID ...]
 python scripts/reps.py set theory_per_day 10

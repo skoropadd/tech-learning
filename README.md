@@ -1,36 +1,67 @@
-# interview-reps
+# tech-learning
 
-Daily practice for data-science interviews: code written by hand, theory from memory, and a tutor that reviews instead of solving.
+Daily practice for technical skills, run by Claude. You write the code by hand and answer from memory. The tutor reviews your work; it does not do it for you.
 
-It combines three things in one short session:
+It ships with a bank for data-science and ML interviews. A deep-dive mode lets you learn any other topic from your own material, with the same cards and the same rules.
 
-1. **Theory cards**, Anki style: Python fundamentals, statistics, ML and deep-learning basics.
-2. **OOP foundations**: a short theory note plus an exercise or a find-the-bugs task, with tests.
-3. **Pattern problems**: medium LeetCode-style problems in five patterns, solved on LeetCode or NeetCode and reviewed here.
+## Why
 
-A script decides what is due (spaced like Anki), runs the tests and keeps the streak. Claude runs the session: it presents the tasks, gives hints in steps, reviews your code like an interviewer and answers follow-up questions.
+If an assistant writes most of your code, two skills fade: writing code from a blank file, and explaining an idea from memory. Interviews test exactly those two. Reading solutions and chatting with a model feels like learning, but neither brings them back. Repetition does: a short session on most days, where you do the work yourself and the things that went wrong come back until they don't.
 
-## Status
+## What is different
 
-Version 0, built on 25 Nov 2026. The scheduler, tests and first task batch work. Not yet used for a real week.
+- **The tutor does not solve.** No solution before you have tried. When you are stuck you get a question that points at the gap, then the idea in words, and only then the line of code.
+- **A script keeps score, not the AI.** It decides what is due today, runs the tests and counts the streak. Claude is not allowed to pick the tasks, judge a test run or estimate your progress.
+- **It grows from your gaps.** What went wrong comes back sooner. When a follow-up question shows something no card covers, Claude proposes a card for it and adds it if you say yes.
+- **Your data stays with you.** Progress, solutions and personal cards are plain files on your machine that git ignores.
 
-## A session
+## What a session looks like
 
-In Claude Code, opened in this folder, say **"daily practice"** (or run `/interview-reps`).
+One theory card, as an example:
 
-Or drive it by hand:
+```text
+Claude   Card 2 of 5. First sentence is the answer.
+         What goes wrong with a mutable default argument,
+         e.g. def add(x, items=[]), and how do you fix it?
 
-```bash
-python scripts/reps.py today                      # today's session and your streak
-python scripts/reps.py start oop_01_bank_account  # creates work/oop_01_bank_account.py
-python scripts/reps.py check oop_01_bank_account  # runs the tests
-python scripts/reps.py record oop_01_bank_account clean
-python scripts/reps.py progress
+You      The values pile up from one call to the next.
+
+Claude   Right, and you led with it. Two things are missing.
+         The reason: the list is built once, when the function is
+         defined, so every call shares it. And the fix: items=None,
+         then make the list inside.
+         I'd record this as "errors". Agree?
+
+You      Yes.
+
+Claude   Recorded. It comes back tomorrow.
 ```
 
-Results are `clean` (right first time), `errors` (got there with bugs or a hint) or `failed`.
+A coding task works the same way. You write the solution in `work/`, the tests run, and the review covers correctness, edge cases, complexity and readability, in that order. Nothing is recorded until you agree with the result.
 
-## The week
+## Start
+
+You need [Claude Code](https://claude.com/claude-code) and Python 3.9 or later. There is nothing to install: the script uses the standard library only.
+
+1. Clone this repository and open the folder in Claude Code.
+2. Say **"daily practice"**. Your progress starts empty, so the first session is all new material.
+3. Make it yours. Say **"fast pass"** to sort out the cards you already know, and switch off the topics you don't need (see [Making the bank yours](#making-the-bank-yours)).
+
+## What you can say
+
+| Say | What happens |
+|---|---|
+| "daily practice" | Today's session: a warm-up, theory cards, a coding task and a redo |
+| "deep dive on" and a topic | You learn a topic from a source you bring, one unit per session |
+| "fast pass" | You sort the cards you haven't seen into known and weak, 15 at a time |
+| "progress" | Your streak, the progress bars and the mistakes that repeat |
+| "add tasks" or "make a card" | The bank grows |
+| "import my Anki cards" | An existing deck becomes theory cards |
+| Anything about changing the tool | Claude changes it with you, and every script change gets a test |
+
+## The daily session
+
+A session has a warm-up snippet, theory cards (five by default), one main task and one redo of a task that is due again. The main task follows the week:
 
 | Day | Main task |
 |---|---|
@@ -40,7 +71,9 @@ Results are `clean` (right first time), `errors` (got there with bugs or a hint)
 | Fri | Plus one typed case card |
 | Weekend | Optional |
 
-Every session also has a warm-up snippet, five theory cards and one redo.
+You can stop after any item. Whatever was recorded counts, and the rest stays due.
+
+Each result is `clean` (right first time), `errors` (got there with bugs or a hint) or `failed`. A clean item moves up a box and comes back later: after 1, 2, 4, 8 and 16 days. A failed one goes back to the first box.
 
 How the cards and the warm-up are picked:
 
@@ -48,48 +81,74 @@ How the cards and the warm-up are picked:
 - New cards come in a different order each day (weak ones and heavier topics still first), so a list you didn't finish doesn't replay.
 - A warm-up that went wrong comes back when it is due. A clean one waits until every snippet has been seen once.
 
+## Deep dives
+
+To learn a topic in depth, bring a source: a presentation, a book chapter, notes from a course. Say **"deep dive on"** and the topic. Claude turns the source into a list of units and you approve it. Each session works one unit: you answer first, then theory with a small example, then code if the unit has it, and cards for what was new.
+
+```bash
+python3 scripts/reps.py study                      # your topics and the next unit of each
+python3 scripts/reps.py study --topic rag --list   # every unit of a topic and how it went
+```
+
+The cards go into the same bank, so your daily session picks them up. Units never appear in the daily session. A unit that went wrong comes back at a later deep dive. Your units and notes stay in personal files that are not committed.
+
+## Making the bank yours
+
+The bank that ships here is aimed at data-science and ML interviews:
+
+- about 470 theory cards on Python, statistics, problem patterns, ML, deep learning and LLMs;
+- 14 warm-up snippets, 17 OOP exercises and 5 find-the-bugs tasks, with tests;
+- about 100 problems, mostly medium, most of them in five patterns (hash maps, two pointers, sliding windows and prefix sums, matrices, intervals). You solve them on LeetCode or NeetCode and paste the code here for review. A few are local, with tests;
+- 5 case cards, typed in 90 seconds.
+
+Every card has a `track`, a `topic` and a `status`: `active` (in the rotation), `parked` (kept, switched off until you turn its topic on) or `off` (a duplicate, or not useful). Nothing is deleted.
+
+```bash
+python3 scripts/reps.py library               # per topic: weight, in rotation, parked, off
+python3 scripts/reps.py flag topic:trees on   # switch a parked topic on
+python3 scripts/reps.py flag topic:oop 5      # raise a topic's weight: its new cards come first
+python3 scripts/reps.py flag py_153 off       # switch one card off (or on, or default)
+python3 scripts/reps.py set theory_per_day 10 # cards per session (default 5)
+python3 scripts/reps.py triage                # the fast pass by hand: mark with --known / --weak
+```
+
+- **The fast pass.** If you already know many cards, say "fast pass". Known cards come back spread over the following weeks, and weak ones come first in your daily sessions.
+- **Cards from your sessions.** When a conversation shows a gap that no card covers, Claude proposes a card. When a card is unclear or packs two ideas, Claude proposes a rewording or a split. Nothing is added or changed without your yes.
+- **Your own cards.** Anything in `tasks/*_personal.json` is yours and is not committed. An existing Anki deck can be imported: see `anki/README.md`.
+
+Default topic weights are in `config/topics.json`. Your own flags are saved in `profile/focus.json`, which is personal and not committed.
+
+## Driving it by hand
+
+Claude runs these for you, but they work on their own. Use `python` instead of `python3` if that is what Python 3 is called on your machine.
+
+```bash
+python3 scripts/reps.py today                      # today's session and your streak
+python3 scripts/reps.py start oop_01_bank_account  # creates work/oop_01_bank_account.py
+python3 scripts/reps.py check oop_01_bank_account  # runs the tests
+python3 scripts/reps.py record oop_01_bank_account clean
+python3 scripts/reps.py progress
+```
+
 ## Layout
 
 | Path | What it is |
 |---|---|
+| `AGENTS.md` | The rules Claude follows. Start here to see how it works |
+| `modes/` | Instructions for each kind of session |
 | `scripts/reps.py` | The deterministic core: schedule, tests, record, progress |
 | `tasks/*.json` | The task bank. Files load in name order; list order is the curriculum order |
-| `tasks/oop/`, `tasks/patterns/` | Task notes, starter files and tests |
+| `tasks/oop/`, `tasks/patterns/`, `tasks/mlcoding/`, `tasks/review/` | Task notes, starter files and tests |
 | `solutions/` | Reference solutions. Not opened before an attempt |
-| `modes/` | Instructions Claude follows for each kind of session |
-| `.claude/skills/interview-reps/` | The skill that routes to the modes |
+| `tests/test_reps.py` | Tests for the script: `python3 tests/test_reps.py` |
+| `.agents/skills/tech-learning/` | The skill file that routes to the modes |
 | `data/` | Your progress, log and bug log (not committed) |
 | `work/` | Your solutions (not committed) |
-| `profile/` | Personal context (not committed) |
+| `profile/` | Personal context and your flags (not committed) |
 
-Python 3.9 or later, standard library only. Tests: `python tests/test_reps.py`.
+## Status
 
-## Your card library and flags
-
-`tasks/60_cards.json` holds the Python and statistics cards (400), each with a `track`, a `topic` and a `status`:
-`active` (in the rotation), `parked` (kept, switched off until you turn its topic on) or `off` (duplicate or not useful).
-Nothing is deleted. Cards you want to keep to yourself go in `tasks/*_personal.json`, which is not committed.
-
-```
-python scripts/reps.py library               # per topic: weight, in rotation, parked, off
-python scripts/reps.py flag topic:trees on   # switch a parked topic on
-python scripts/reps.py flag topic:oop 5      # raise a topic's weight: its new cards come first
-python scripts/reps.py flag py_153 off       # switch one card off (or on, or default)
-```
-
-Default topic weights are in `config/topics.json`. Your own flags are saved in `profile/focus.json`, which is personal and not committed.
-
-The bank grows from your sessions. When a follow-up conversation shows a gap that no card covers, Claude proposes a card for it. When a card is unclear or packs two ideas, Claude proposes a rewording or a split. Nothing is added or changed without your yes.
-
-## Session size and the fast pass
-
-```
-python scripts/reps.py set theory_per_day 10   # cards per session (default 5)
-python scripts/reps.py triage                  # list unseen cards; mark with --known / --weak
-```
-
-If you already know many cards, say "fast pass" in Claude Code: you sort unseen cards into known and weak in batches of 15.
-Known cards come back spread over the following weeks; weak ones come first in your daily sessions.
+Early. The first version is from November 2026. Everything on this page works and is covered by the tests. The content and the shape of a session are still being tuned through real use.
 
 ## Licence
 

@@ -34,6 +34,19 @@ A card is a `theory` task. Besides `front` and `back` it has a `title` (the fron
 
 Propose first, change after a yes. The rules for when to propose are in `modes/_tutor.md`.
 
+## Units
+
+A unit is one step of a deep dive (`modes/study.md`). It is a task of type `unit`:
+
+- `id`, `title`, `topic`, `track` and `"status": "active"`.
+- `goals`: two to four lines, each something the learner will be able to explain or do.
+- `source`: where the unit sits in the source, for example `"slides 12 to 19"`.
+- For a unit with code, also `readme`, `starter`, `test` and `solution`, as for a local coding task. Then `start` and `check` work on it.
+
+Units made from the learner's own material go in `tasks/7N_<topic>_personal.json`, for example `tasks/70_rag_personal.json`. The file is personal and is not committed. List order is the order the units are worked. Ids follow the topic: `rag_u01`, `rag_u02`.
+
+Keep one note per topic in `profile/sources/<topic>.md`: where the source is (a path or a link), the unit list as agreed, and one line saying where the last session stopped.
+
 ## After adding
 
 Run `python tests/test_reps.py`. It checks that every referenced file exists.

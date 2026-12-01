@@ -15,6 +15,9 @@ from _runner import run  # noqa: E402
 def reps(tmp, *args):
     env = dict(os.environ, REPS_DATA_DIR=str(Path(tmp) / "data"), REPS_WORK_DIR=str(Path(tmp) / "work"),
                REPS_PROFILE_DIR=str(Path(tmp) / "profile"))
+    env.pop("REPS_TASKS_DIR", None)
+    if (Path(tmp) / "tasks").exists():           # a test that brings its own small task bank
+        env["REPS_TASKS_DIR"] = str(Path(tmp) / "tasks")
     out = subprocess.run([sys.executable, str(ROOT / "scripts" / "reps.py"), *args],
                          env=env, capture_output=True, text=True)
     return out
@@ -150,6 +153,62 @@ def test_clean_warmup_waits_until_the_new_ones_run_out():
         fluency = json.loads(reps(tmp, "progress", "--json", "--date", day.isoformat()).stdout)["pillars"]["Fluency"]
         assert len(seen) == fluency["total"]              # every snippet was new once before any repeat
         assert warm["id"] == seen[0]                      # then the one that has been due longest comes back
+
+
+OWN_BANK = [
+    {"id": "rag_u1", "type": "unit", "title": "Why retrieval", "topic": "rag", "goals": ["say what a model cannot know"]},
+    {"id": "rag_u2", "type": "unit", "title": "Chunking", "topic": "rag", "goals": ["cut a document into chunks"]},
+    {"id": "rag_u3", "type": "unit", "title": "Ranking", "topic": "rag", "goals": ["rank the chunks"]},
+    {"id": "fm_u1", "type": "unit", "title": "Tokens", "topic": "fm", "goals": ["split text into tokens"]},
+    {"id": "card_1", "type": "theory", "title": "A card", "front": "Q", "back": "A", "topic": "rag"},
+    {"id": "snip_1", "type": "warmup", "title": "A snippet", "prompt": "p", "expect": "e"},
+]
+
+
+def own_bank(tmp):
+    bank = Path(tmp) / "tasks"
+    bank.mkdir()
+    (bank / "10_bank.json").write_text(json.dumps(OWN_BANK), encoding="utf-8")
+
+
+def test_study_gives_units_in_order_and_brings_back_what_went_wrong():
+    with tempfile.TemporaryDirectory() as tmp:
+        own_bank(tmp)
+
+        def rag(day):
+            return json.loads(reps(tmp, "study", "--topic", "rag", "--json", "--date", day).stdout)["topics"][0]
+
+        first = rag("2026-12-01")
+        assert (first["next"]["id"], first["why"], first["done"], first["total"]) == ("rag_u1", "new", 0, 3)
+        reps(tmp, "record", "rag_u1", "failed", "--date", "2026-12-01")
+        assert rag("2026-12-01")["next"]["id"] == "rag_u2"                 # not due yet, so the next new unit
+        back = rag("2026-12-02")
+        assert (back["next"]["id"], back["why"]) == ("rag_u1", "went wrong last time")
+        for unit in ("rag_u1", "rag_u2", "rag_u3"):
+            reps(tmp, "record", unit, "clean", "--date", "2026-12-02")
+        rest = rag("2026-12-10")                                            # all three are due again by now
+        assert (rest["next"]["id"], rest["why"], rest["done"]) == ("rag_u1", "revisit", 3)
+        assert rag("2026-12-03")["next"] is None                            # the day after, nothing is due
+
+
+def test_study_lists_topics_and_refuses_an_unknown_one():
+    with tempfile.TemporaryDirectory() as tmp:
+        own_bank(tmp)
+        topics = json.loads(reps(tmp, "study", "--json", "--date", "2026-12-01").stdout)["topics"]
+        assert [(t["topic"], t["total"], t["next"]["id"]) for t in topics] == [("fm", 1, "fm_u1"), ("rag", 3, "rag_u1")]
+        listed = json.loads(reps(tmp, "study", "--topic", "rag", "--list", "--json").stdout)["topics"][0]["units"]
+        assert [u["id"] for u in listed] == ["rag_u1", "rag_u2", "rag_u3"]
+        assert reps(tmp, "study", "--topic", "sql").returncode != 0
+
+
+def test_units_stay_out_of_the_daily_session_and_get_a_progress_bar():
+    with tempfile.TemporaryDirectory() as tmp:
+        own_bank(tmp)
+        today = session(tmp, "2026-12-01")
+        assert [t["id"] for slot in today["session"].values() for t in slot] == ["snip_1", "card_1"]
+        pillars = today["progress"]["pillars"]
+        assert pillars["Study"]["total"] == 4 and pillars["Fluency"]["total"] == 1
+        assert "OOP" not in pillars                       # a pillar with nothing in it is not shown
 
 
 run(globals())
