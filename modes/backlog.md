@@ -55,3 +55,4 @@ Then offer one pass over Parked: anything they no longer want moves to Dropped.
 - Propose first, change the file after a yes. Never reorder, start or drop an item on your own.
 - The daily session is not a backlog item. It runs underneath whatever is in Now.
 - If the learner keeps a plan somewhere else, that plan is theirs. Read it when they share it, and never edit it.
+- An idea for the tool itself is not a learning item. It goes into `IMPROVEMENTS.md`: see `modes/develop.md`.

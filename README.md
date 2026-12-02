@@ -64,6 +64,7 @@ You need [Claude Code](https://claude.com/claude-code) and Python 3.9 or later. 
 | "progress" | Your streak, the progress bars and the mistakes that repeat |
 | "add tasks" or "make a card" | The bank grows |
 | "import my Anki cards" | An existing deck becomes theory cards |
+| "an idea for the tool" | It is saved in the tool's improvement backlog, in one line |
 | Anything about changing the tool | Claude changes it with you, and every script change gets a test |
 
 ## Courses and the shape of a day
@@ -190,6 +191,7 @@ python3 scripts/reps.py rebuild                    # progress from the log, if t
 | `tasks/oop/`, `tasks/patterns/`, `tasks/mlcoding/`, `tasks/review/` | Task notes, starter files and tests |
 | `solutions/` | Reference solutions. Not opened before an attempt |
 | `tests/test_reps.py` | Tests for the script: `python3 tests/test_reps.py` |
+| `IMPROVEMENTS.md` | The tool's own backlog: what comes next and what is known to be weak |
 | `.claude/skills/tech-learning/`, `.agents/skills/tech-learning/` | The skill file that routes to the modes: the same file twice, for Claude Code and for other agents |
 | `data/` | Your progress, log and bug log (not committed) |
 | `work/` | Your solutions (not committed) |
@@ -197,7 +199,7 @@ python3 scripts/reps.py rebuild                    # progress from the log, if t
 
 ## Status
 
-Early. The first version is from November 2026. The script's main behaviour is tested (`python3 tests/test_reps.py`), including that every local task can be solved, but the tests do not cover everything. The content and the shape of a session are still being tuned through real use.
+Early. The first version is from November 2026. The script's main behaviour is tested (`python3 tests/test_reps.py`), including that every local task can be solved, but the tests do not cover everything. The content and the shape of a session are still being tuned through real use. What comes next and what is known to be weak is listed in `IMPROVEMENTS.md`.
 
 ## Licence
 

@@ -9,7 +9,8 @@ description: >-
   something to learn later or sort their learning backlog, wants a problem they
   solved elsewhere to count, wants to set up a course of their own or change
   the days or the shape of their sessions, wants to add tasks, make, refine or
-  split a card, import Anki cards, or wants to change the tool itself.
+  split a card, import Anki cards, or wants to change the tool itself or
+  save an idea for improving it.
 argument-hint: "[daily | progress | study | backlog | setup | add | anki | triage | develop]"
 ---
 

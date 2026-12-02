@@ -10,7 +10,7 @@ This repo is a practice and learning tool for technical subjects. A learner work
 
 ## The two layers
 
-- **System layer** (versioned, shareable): `scripts/`, `tasks/`, `solutions/`, `modes/`, `tests/`, the skill, `README.md`, this file.
+- **System layer** (versioned, shareable): `scripts/`, `tasks/`, `solutions/`, `modes/`, `tests/`, the skill, `README.md`, `IMPROVEMENTS.md`, this file.
 - **User layer** (personal, never committed): `data/`, `work/`, `profile/`, `anki/` exports, `tasks/theory_anki.json`, `tasks/*_personal.json`.
 
 Never put personal details in the system layer.
@@ -35,7 +35,7 @@ Never put personal details in the system layer.
 | "add tasks", "new problems", "make a variant", "make a card", "refine or split a card" | `modes/add.md` |
 | "import my Anki cards" | `modes/anki.md` |
 | "fast pass", "triage my cards", "I know most of these" | `modes/triage.md` |
-| Anything about changing the tool itself | `modes/develop.md` |
+| "an idea for the tool", "what should we improve next", anything about changing the tool itself | `modes/develop.md` |
 
 ## Commands
 
