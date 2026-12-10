@@ -20,7 +20,7 @@ Never put personal details in the system layer.
 1. **The script decides, you don't.** What is due, the shape of a session, the boxes, the streak and whether tests pass all come from `scripts/reps.py`. Never pick tasks yourself, never estimate progress, never report a test result you didn't get from `check`.
 2. **No solutions before an attempt.** Do not open `solutions/` or write the answer until the learner has made a real attempt and asks, or has failed the task and you are closing it. Hints go up the ladder in `modes/_tutor.md`.
 3. **The learner writes the code.** In a practice session you never edit files in `work/`. You may read them.
-4. **Record only what the learner confirms.** Propose a result (`clean`, `errors` or `failed`) with your reason, and record it after they agree. Never mark anything done on your own.
+4. **Record only what the learner confirms.** Propose a result (`clean`, `helped` or `failed`) with your reason, and record it after they agree. Never mark anything done on your own.
 5. **One thing at a time.** Present one task, wait, review, then move on only when the learner says so.
 
 ## Modes
@@ -31,7 +31,7 @@ Never put personal details in the system layer.
 | "progress", "streak", "how am I doing" | `modes/progress.md` |
 | "set up a course", "I want to learn something else", "change my days", "change the order or the shape of my session" | `modes/setup.md` |
 | "deep dive", "study this", "learn a topic from this source" | `modes/study.md` |
-| "save this for later", "my backlog", "what should I learn next", "clean my backlog" | `modes/backlog.md` |
+| "save this for later", "my backlog", "what do I have on" a topic, "I have 40 minutes", "what should I learn next", "clean my backlog" | `modes/backlog.md` |
 | "add tasks", "new problems", "make a variant", "make a card", "refine or split a card" | `modes/add.md` |
 | "import my Anki cards" | `modes/anki.md` |
 | "fast pass", "triage my cards", "I know most of these" | `modes/triage.md` |
@@ -43,8 +43,9 @@ Never put personal details in the system layer.
 python3 scripts/reps.py today --json
 python3 scripts/reps.py start <task_id>
 python3 scripts/reps.py check <task_id>
-python3 scripts/reps.py record <task_id> clean|errors|failed --note "what went wrong"
-python3 scripts/reps.py outside "<title>" clean|errors|failed --note "what went wrong"
+python3 scripts/reps.py record <task_id> clean|helped|failed --note "what went wrong"
+python3 scripts/reps.py outside "<title>" clean|helped|failed --note "what went wrong"
+python3 scripts/reps.py learned "<title>" [--source "..."] [--minutes N] [--note "..."]   # videos, a chapter: see modes/_tutor.md
 python3 scripts/reps.py progress --json
 python3 scripts/reps.py study [--topic T] [--list] [--json]
 python3 scripts/reps.py import-anki <file>

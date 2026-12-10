@@ -101,10 +101,51 @@ def test_boxes_move_up_on_clean_and_reset_on_failed():
     with tempfile.TemporaryDirectory() as tmp:
         out = reps(tmp, "record", "warm_01", "clean", "--date", "2026-11-26").stdout
         assert "Box 2" in out and "2026-11-28" in out
-        out = reps(tmp, "record", "warm_01", "errors", "--date", "2026-11-28").stdout
-        assert "Box 2" in out
+        out = reps(tmp, "record", "warm_01", "helped", "--date", "2026-11-28").stdout
+        assert "Box 2" in out                                                # solved with help: the box is kept
         out = reps(tmp, "record", "warm_01", "failed", "--date", "2026-11-30").stdout
         assert "Box 1" in out and "2026-12-01" in out
+
+
+def test_solved_with_help_is_said_in_plain_words():
+    with tempfile.TemporaryDirectory() as tmp:
+        data = Path(tmp) / "data"
+        out = reps(tmp, "record", "warm_01", "helped", "--note", "needed a hint for the slice", "--date", "2026-11-26")
+        assert out.returncode == 0 and "warm_01: solved, with help." in out.stdout
+        out = reps(tmp, "outside", "A puzzle", "helped", "--note", "one hint", "--date", "2026-11-26")
+        assert "A puzzle (solved, with help)" in out.stdout
+        assert (data / "bug-log.md").read_text().count(" · solved, with help · ") == 2
+        saved = [json.loads(line)["result"] for line in (data / "log.jsonl").read_text().splitlines()]
+        assert saved == ["helped", "helped"]                                  # one short word in the files
+        help_text = reps(tmp, "record", "--help").stdout
+        assert "helped" in help_text and "errors" not in help_text
+
+
+def test_the_old_name_of_solved_with_help_still_works():
+    """Until December 2026 the middle result was called "errors". The word can still be typed, and a log or
+    a saved state written before the change is read as if it said the new name."""
+    with tempfile.TemporaryDirectory() as tmp:
+        data = Path(tmp) / "data"
+        cards = [c["id"] for c in session(tmp, "2026-12-01")["session"]["theory"]]
+        for card in cards[:4]:
+            reps(tmp, "record", card, "clean", "--date", "2026-12-01")       # all four are due again on 3 Dec
+        out = reps(tmp, "record", cards[4], "errors", "--date", "2026-12-03")     # typed the old way
+        assert out.returncode == 0 and "solved, with help" in out.stdout
+        assert json.loads((data / "log.jsonl").read_text().splitlines()[-1])["result"] == "helped"
+        assert json.loads((data / "progress.json").read_text())[cards[4]]["last_result"] == "helped"
+        assert reps(tmp, "outside", "A puzzle", "errors", "--date", "2026-12-03").returncode == 0
+        for name in ("log.jsonl", "progress.json"):                          # now the files as they were written then
+            text = (data / name).read_text()
+            assert '"helped"' in text
+            (data / name).write_text(text.replace('"helped"', '"errors"'))
+        friday = session(tmp, "2026-12-04")["session"]["theory"]
+        assert [c["id"] for c in friday if c["box"] > 0][0] == cards[4]       # it still comes back first
+        report = json.loads(reps(tmp, "progress", "--json", "--date", "2026-12-04").stdout)
+        assert (report["total_reps"], report["outside"], report["streak"]) == (6, 1, 1)
+        out = reps(tmp, "rebuild")
+        assert out.returncode == 0 and "from 5 logged result(s)" in out.stdout     # the old line is replayed, not skipped
+        rebuilt = json.loads((data / "progress.json").read_text())
+        assert (rebuilt[cards[4]]["last_result"], rebuilt[cards[4]]["box"]) == ("helped", 1)
 
 
 def test_streak_survives_a_weekend_but_not_a_missed_weekday():
@@ -166,7 +207,7 @@ def test_a_redo_starts_from_a_blank_file_and_keeps_the_old_solution():
         reps(tmp, "start", "oop_01_bank_account")
         solution.write_text("# my first attempt\n")
         assert "Already there" in reps(tmp, "start", "oop_01_bank_account").stdout     # still the same attempt
-        reps(tmp, "record", "oop_01_bank_account", "errors", "--date", "2026-12-01")
+        reps(tmp, "record", "oop_01_bank_account", "helped", "--date", "2026-12-01")
         assert "blank file" in reps(tmp, "start", "oop_01_bank_account").stdout        # a redo
         assert "my first attempt" not in solution.read_text()
         assert (Path(tmp) / "work" / "oop_01_bank_account.2026-12-01.py").read_text() == "# my first attempt\n"
@@ -202,7 +243,7 @@ def test_progress_survives_a_damaged_file_and_can_be_rebuilt_from_the_log():
     with tempfile.TemporaryDirectory() as tmp:
         data = Path(tmp) / "data"
         reps(tmp, "record", "warm_01", "clean", "--date", "2026-12-01")
-        reps(tmp, "record", "warm_01", "errors", "--date", "2026-12-03")
+        reps(tmp, "record", "warm_01", "helped", "--date", "2026-12-03")
         reps(tmp, "record", "warm_02", "failed", "--date", "2026-12-03")
         reps(tmp, "outside", "A puzzle", "clean", "--date", "2026-12-03")
         before = json.loads((data / "progress.json").read_text())
@@ -318,7 +359,7 @@ def test_clean_warmup_waits_until_the_new_ones_run_out():
 
 def test_practice_outside_the_tool_counts_for_the_streak_and_readiness():
     with tempfile.TemporaryDirectory() as tmp:
-        out = reps(tmp, "outside", "Advent of Code, day 1", "errors", "--note", "forgot nlargest", "--date", "2026-12-01")
+        out = reps(tmp, "outside", "Advent of Code, day 1", "helped", "--note", "forgot nlargest", "--date", "2026-12-01")
         assert out.returncode == 0 and "1 day(s)" in out.stdout
         report = json.loads(reps(tmp, "progress", "--json", "--date", "2026-12-01").stdout)
         assert (report["streak"], report["total_reps"], report["outside"]) == (1, 1, 1)
@@ -328,6 +369,42 @@ def test_practice_outside_the_tool_counts_for_the_streak_and_readiness():
         assert "Outside practice: 1" in reps(tmp, "progress", "--date", "2026-12-01").stdout
         assert reps(tmp, "outside", "Advent of Code, day 2", "great").returncode != 0
         assert session(tmp, "2026-12-01")["session"]["warmup"]              # the daily session still works
+
+
+def test_learning_outside_the_tool_is_logged_and_keeps_the_streak_but_is_not_a_rep():
+    with tempfile.TemporaryDirectory() as tmp:
+        out = reps(tmp, "learned", "Neural networks, videos 1 to 4", "--source", "a video series", "--minutes", "65",
+                   "--date", "2026-12-01")
+        assert out.returncode == 0 and "1 day(s)" in out.stdout and "1 h 05 min" in out.stdout
+        later = reps(tmp, "learned", "A chapter on attention", "--note", "read twice", "--date", "2026-12-02")
+        assert later.returncode == 0 and "2 day(s)" in later.stdout       # a day of learning keeps the streak
+        reps(tmp, "outside", "A puzzle", "clean", "--date", "2026-12-02")
+        report = json.loads(reps(tmp, "progress", "--json", "--date", "2026-12-02").stdout)
+        assert report["streak"] == 2 and report["practised_today"]
+        assert (report["total_reps"], report["outside"]) == (1, 1)        # it is not a rep and not a problem
+        assert report["pattern_readiness"]["of"] == 1
+        assert report["learning"] == {"logged": 2, "minutes": 65}         # the time is optional
+        assert "Learning: 2 logged, 1 h 05 min" in reps(tmp, "progress", "--date", "2026-12-02").stdout
+        first, second = [json.loads(line) for line in (Path(tmp) / "data" / "log.jsonl").read_text().splitlines()[:2]]
+        assert (first["type"], first["result"], first["source"], first["minutes"]) == ("learning", "done", "a video series", 65)
+        assert first["id"] == "learned:2026-12-01:neural-networks-videos-1-to-4"
+        assert second["note"] == "read twice" and "minutes" not in second
+        assert not (Path(tmp) / "data" / "bug-log.md").exists()          # a note on learning is not a mistake
+        assert reps(tmp, "rebuild").returncode == 0                      # the log can still be replayed
+        assert json.loads((Path(tmp) / "data" / "progress.json").read_text()) == {}
+        assert reps(tmp, "learned", "  ").returncode != 0                # it needs a title
+        assert reps(tmp, "learned", "A talk", "--minutes", "0").returncode != 0
+        assert session(tmp, "2026-12-02")["session"]["warmup"]            # the daily session still works
+
+
+def test_progress_has_no_learning_line_when_nothing_was_logged():
+    with tempfile.TemporaryDirectory() as tmp:
+        reps(tmp, "outside", "A puzzle", "clean", "--date", "2026-12-01")
+        report = json.loads(reps(tmp, "progress", "--json", "--date", "2026-12-01").stdout)
+        assert report["learning"] == {"logged": 0, "minutes": 0} and report["total_reps"] == 1
+        assert "Learning:" not in reps(tmp, "progress", "--date", "2026-12-01").stdout
+        reps(tmp, "learned", "A talk", "--date", "2026-12-01")
+        assert "Learning: 1 logged (counted" in reps(tmp, "progress", "--date", "2026-12-01").stdout
 
 
 OWN_BANK = [
@@ -461,6 +538,11 @@ def test_what_you_solved_before_is_personal_and_decides_the_leetcode_goal():
         assert solved_here() == 0                                                           # unless you had solved it before
         assert reps(tmp, "flag", "pat_01_two_sum", "new").returncode == 0
         assert solved_here() == 1
+        log = Path(tmp) / "data" / "log.jsonl"
+        for word in ("helped", "errors", "failed"):                                         # "errors": its old name
+            log.write_text(log.read_text().replace('"clean"', f'"{word}"'))
+            assert solved_here() == (0 if word == "failed" else 1), word                    # solved with help counts
+            log.write_text(log.read_text().replace(f'"{word}"', '"clean"'))
 
 
 def test_a_new_person_is_asked_to_choose_a_course_and_is_not_dropped_into_one():

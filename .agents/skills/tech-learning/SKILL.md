@@ -6,8 +6,10 @@ description: >-
   review, plus deep dives into a topic from a source the user brings. Use when
   the user says "daily practice", "today's session", "let's practise", asks for
   their streak or progress, wants a deep dive into a topic, wants to save
-  something to learn later or sort their learning backlog, wants a problem they
-  solved elsewhere to count, wants to set up a course of their own or change
+  something to learn later, find what they saved on a topic or for the time
+  they have, or sort their learning backlog, wants a problem they
+  solved elsewhere to count, wants something they watched or read on their own
+  to be logged, wants to set up a course of their own or change
   the days or the shape of their sessions, wants to add tasks, make, refine or
   split a card, import Anki cards, or wants to change the tool itself or
   save an idea for improving it.

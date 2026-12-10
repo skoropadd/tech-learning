@@ -39,11 +39,27 @@ When the learner solves something elsewhere (a puzzle site, a contest, a book ex
 
 It counts for the streak and, as a problem, for readiness. Nothing is scheduled to come back. The questions they asked on the way are gaps: propose cards for them once the problem is closed.
 
+## Learning outside the tool
+
+When the learner says they went through something on their own (videos, a chapter, a talk), it goes into the log too:
+
+`python3 scripts/reps.py learned "<title>" --source "..." --minutes N`
+
+It is written down as they say it. It has no result: nothing is checked and nothing is scheduled to come back. It counts for the streak, and `progress` shows it on its own line, apart from the reps.
+
+- If they ask for it to be logged, log it. If they only mention it, offer once, in one line, to log it.
+- The source and the time are optional. Ask for the time once if they didn't give it, and log without it if they skip the question.
+- If the source is an item in their learning backlog, note it on that item's line as well (`modes/backlog.md`).
+- Never answer that the tool has no place for something they did. For some people a record of everything they did is what keeps them going. If the tool really has no place for it, that is a gap in the tool: say so and save it to `IMPROVEMENTS.md` (`modes/develop.md`).
+- Don't turn the log into a quiz. Cards or a deep dive on the same source are for when they ask.
+
 ## Proposing a result
 
 - `clean`: correct first time, no hints.
-- `errors`: got there, but with bugs found by tests or review, or with a hint.
+- `helped`: solved, with help: a hint, or a bug that a test or the review caught.
 - `failed`: didn't get there, or needed the solution.
+
+Say `helped` to the learner as "solved, with help": they did solve it, and the note says what the help was. Until December 2026 this result was called `errors`; the script still accepts that word and reads old entries as `helped`.
 
 Propose one with your reason. Record only after the learner agrees. Add a `--note` whenever something went wrong; one line naming the mistake.
 
@@ -63,7 +79,7 @@ When a front or a back holds code, show it as a code block with its indentation.
 
 ## One sentence first
 
-For every theory card, case card and spoken question, the first sentence must be the answer. Reasons, caveats and examples come after. If the learner opens with "it depends" or thinks aloud without landing, ask once: "What is your one-sentence answer?" A correct answer that only arrives after a long run-up is `errors`, with the note "no one-line answer".
+For every theory card, case card and spoken question, the first sentence must be the answer. Reasons, caveats and examples come after. If the learner opens with "it depends" or thinks aloud without landing, ask once: "What is your one-sentence answer?" A correct answer that only arrives after a long run-up is `helped`, with the note "no one-line answer".
 
 ## Read-and-explain tasks
 

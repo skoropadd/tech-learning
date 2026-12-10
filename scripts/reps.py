@@ -7,8 +7,9 @@ progress. Standard library only, so it runs on any Python 3.9+.
     python3 scripts/reps.py today            # today's session (stable for the day)
     python3 scripts/reps.py start <task_id>  # copy a task's starter file into work/
     python3 scripts/reps.py check <task_id>  # run the task's tests against work/
-    python3 scripts/reps.py record <task_id> clean|errors|failed [--note "..."]
-    python3 scripts/reps.py outside "<title>" clean|errors|failed   # practice done elsewhere counts too
+    python3 scripts/reps.py record <task_id> clean|helped|failed [--note "..."]
+    python3 scripts/reps.py outside "<title>" clean|helped|failed   # practice done elsewhere counts too
+    python3 scripts/reps.py learned "<title>" [--minutes N]         # so does a video or a chapter you went through
     python3 scripts/reps.py progress         # streak, progress bars, readiness
     python3 scripts/reps.py study --topic <name> # deep dives: the next unit of a topic
     python3 scripts/reps.py library              # what is in the rotation, per topic
@@ -57,7 +58,13 @@ THEORY_PER_DAY = 5      # cards per session, unless the course or you say otherw
 
 TYPES = ("warmup", "theory", "oop", "debug", "pattern", "case", "unit")
 CODING = ("warmup", "oop", "debug", "pattern")
-RESULTS = ("clean", "errors", "failed")
+RESULTS = ("clean", "helped", "failed")
+LEARNING = "learning"   # the type of a log entry made by `learned`: something you went through, with no result
+# "helped" is a solve with help: a hint, or a bug that a test or the review caught. Until December 2026 it
+# was called "errors". That word is still accepted, and a log line or a saved state that holds it is read
+# as "helped".
+OLD_RESULTS = {"errors": "helped"}
+RESULT_WORDS = {"clean": "clean", "helped": "solved, with help", "failed": "failed"}     # as a person reads it
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 SLOTS = ("warmup", "theory", "main", "redo", "case")
 
@@ -167,8 +174,23 @@ def read_log():
         except ValueError:
             entry = None
         if isinstance(entry, dict) and {"date", "id", "result"} <= entry.keys():
+            entry["result"] = OLD_RESULTS.get(str(entry["result"]), entry["result"])
             entries.append(entry)
     return entries
+
+
+def load_progress():
+    """What is saved for each item. A state saved under the old name of a result is read under the new one."""
+    progress = load_json(PROGRESS, {})
+    for state in progress.values():
+        if isinstance(state, dict) and state.get("last_result") in OLD_RESULTS:
+            state["last_result"] = OLD_RESULTS[state["last_result"]]
+    return progress
+
+
+def a_result(text):
+    """A result as it was typed. The old name of "helped" is still understood."""
+    return OLD_RESULTS.get(text, text)
 
 
 def a_date(text):
@@ -284,7 +306,7 @@ def pick_session(tasks, progress, day, keep=None, recipe=None):
         a pile of older reviews; then the oldest due date."""
         pool = [t for t in by_type[kind] if t["id"] in progress and is_due(t, progress, day)
                 and t["id"] not in chosen]
-        return sorted(pool, key=lambda t: (progress[t["id"]]["last_result"] not in ("errors", "failed"),
+        return sorted(pool, key=lambda t: (progress[t["id"]]["last_result"] not in ("helped", "failed"),
                                            progress[t["id"]]["due"], t["_order"]))
 
     def fresh(kind):
@@ -423,6 +445,12 @@ def streaks(log, day, days=None):
     return current, longest
 
 
+def hours_and_minutes(minutes):
+    """65 -> '1 h 05 min', 45 -> '45 min'."""
+    hours, rest = divmod(int(minutes), 60)
+    return f"{hours} h {rest:02d} min" if hours else f"{rest} min"
+
+
 def bar(done, total, width=20):
     filled = round(width * done / total) if total else 0
     return "[" + "#" * filled + "." * (width - filled) + "]"
@@ -442,13 +470,14 @@ def progress_report(tasks, progress, log, day, recipe=None):
         seen = [t for t in group if t["id"] in progress]
         mastered = [t for t in seen if progress[t["id"]]["box"] >= MASTERED_BOX]
         pillars[name] = {"total": len(group), "seen": len(seen), "mastered": len(mastered)}
-    last_patterns = [entry["result"] for entry in log if entry["type"] == "pattern"][-10:]
+    last_patterns = [entry["result"] for entry in log if entry.get("type") == "pattern"][-10:]
+    learned = [entry for entry in log if entry.get("type") == LEARNING]
     counts_problems = any("pattern" in kinds for kinds in recipe["pillars"].values())
     goal = load_json(FOCUS, {}).get("settings", {})
     leetcode_goal = None
     if "leetcode_target" in goal:
         fresh_ids = {t["id"] for t in tasks if new_on_leetcode(t)}
-        solved = {entry["id"] for entry in log if entry["id"] in fresh_ids and entry["result"] in ("clean", "errors")}
+        solved = {entry["id"] for entry in log if entry["id"] in fresh_ids and entry["result"] in ("clean", "helped")}
         base = int(goal.get("leetcode_baseline", 0))
         leetcode_goal = {"baseline": base, "solved_here": len(solved), "total": base + len(solved),
                          "target": int(goal["leetcode_target"])}
@@ -464,8 +493,9 @@ def progress_report(tasks, progress, log, day, recipe=None):
         "pillars": pillars,
         "pattern_readiness": ({"clean": last_patterns.count("clean"), "of": len(last_patterns), "target": 8}
                               if counts_problems else None),
-        "total_reps": len(log),
+        "total_reps": len(log) - len(learned),
         "outside": sum(1 for entry in log if entry.get("outside")),
+        "learning": {"logged": len(learned), "minutes": sum(int(entry.get("minutes") or 0) for entry in learned)},
     }
 
 
@@ -487,6 +517,10 @@ def print_progress(report):
               f"(target {ready['target']} of 10)")
     if report.get("outside"):
         print(f"  Outside practice: {report['outside']} logged (counted in the streak and the reps)")
+    learning = report.get("learning") or {}
+    if learning.get("logged"):
+        time = f", {hours_and_minutes(learning['minutes'])}" if learning["minutes"] else ""
+        print(f"  Learning: {learning['logged']} logged{time} (counted in the streak, not in the reps)")
 
 
 # ---------- commands ----------
@@ -496,7 +530,7 @@ def cmd_today(args):
     tasks = load_tasks()
     mine = in_course(tasks, recipe["name"])
     index = {t["id"]: t for t in tasks}
-    progress = load_json(PROGRESS, {})
+    progress = load_progress()
     day = today_date(args)
     session = get_session(mine, progress, day, recipe, refresh=args.refresh)
     done_today = {entry["id"] for entry in read_log() if entry["date"] == day.isoformat()}
@@ -541,7 +575,7 @@ def cmd_start(args):
     task = find_task(args.task_id)
     WORK.mkdir(parents=True, exist_ok=True)
     target = WORK / f"{task['id']}.py"
-    progress = load_json(PROGRESS, {})
+    progress = load_progress()
     state = progress.get(task["id"])
     if target.exists():
         # A redo is done from a blank file. The file is a redo's old solution when the task has a result
@@ -612,10 +646,10 @@ def cmd_check(args):
 
 
 def next_state(state, result, day):
-    """Leitner: a clean result moves the task up one box, errors keeps the box, failed sends it back to box 1."""
+    """Leitner: a clean result moves the task up one box, helped keeps the box, failed sends it back to box 1."""
     state = state or {"box": 0, "seen": 0}
     previous = max(state["box"], 1)
-    box = min(previous + 1, 5) if result == "clean" else previous if result == "errors" else 1
+    box = min(previous + 1, 5) if result == "clean" else previous if result == "helped" else 1
     return {"box": box, "seen": state["seen"] + 1, "last": day.isoformat(),
             "due": (day + timedelta(days=INTERVALS[box])).isoformat(), "last_result": result}
 
@@ -631,7 +665,7 @@ def append_to_log(entry):
 def cmd_record(args):
     task = find_task(args.task_id)
     day = today_date(args)
-    progress = load_json(PROGRESS, {})
+    progress = load_progress()
     entry = {"ts": datetime.now().isoformat(timespec="seconds"), "date": day.isoformat(),
              "id": task["id"], "type": task["type"], "result": args.result}
     if args.note:
@@ -642,7 +676,7 @@ def cmd_record(args):
     save_json(PROGRESS, progress)
     if args.note:
         add_to_bug_log(day, f"`{task['id']}`", args.result, args.note)
-    print(f"Recorded {task['id']}: {args.result}. Box {state['box']}, back on {state['due']}.")
+    print(f"Recorded {task['id']}: {RESULT_WORDS[args.result]}. Box {state['box']}, back on {state['due']}.")
 
 
 def cmd_rebuild(args):
@@ -674,7 +708,11 @@ def add_to_bug_log(day, what, result, note):
     if not BUG_LOG.exists():
         BUG_LOG.write_text("# Bug log\n\nOne line per mistake. Read it before each session.\n\n", encoding="utf-8")
     with BUG_LOG.open("a", encoding="utf-8") as handle:
-        handle.write(f"- {day.isoformat()} · {what} · {result} · {note}\n")
+        handle.write(f"- {day.isoformat()} · {what} · {RESULT_WORDS.get(result, result)} · {note}\n")
+
+
+def title_slug(title):
+    return "-".join("".join(ch if ch.isalnum() else " " for ch in title.lower()).split())[:40]
 
 
 def cmd_outside(args):
@@ -683,11 +721,10 @@ def cmd_outside(args):
     day = today_date(args)
     title = " ".join(args.title.split())
     if not title:
-        sys.exit('Give the practice a title, for example: outside "Advent of Code, day 1" errors')
-    slug = "-".join("".join(ch if ch.isalnum() else " " for ch in title.lower()).split())[:40]
+        sys.exit('Give the practice a title, for example: outside "Advent of Code, day 1" helped')
     DATA.mkdir(parents=True, exist_ok=True)
     entry = {"ts": datetime.now().isoformat(timespec="seconds"), "date": day.isoformat(),
-             "id": f"outside:{day.isoformat()}:{slug}", "type": args.type, "result": args.result,
+             "id": f"outside:{day.isoformat()}:{title_slug(title)}", "type": args.type, "result": args.result,
              "title": title, "outside": True}
     if args.url:
         entry["url"] = args.url
@@ -697,13 +734,35 @@ def cmd_outside(args):
     if args.note:
         add_to_bug_log(day, f"outside: {title}", args.result, args.note)
     current, _ = streaks(read_log(), day)
-    print(f"Logged outside practice: {title} ({args.result}). It counts for your streak: {current} day(s).")
+    print(f"Logged outside practice: {title} ({RESULT_WORDS[args.result]}). It counts for your streak: {current} day(s).")
+
+
+def cmd_learned(args):
+    """Learning done outside the tool: videos, a chapter, a talk. It is written down as you say it, with
+    no result: nothing is checked and nothing is scheduled to come back. It counts for the streak, and
+    progress shows it on its own line, apart from the reps."""
+    day = today_date(args)
+    title = " ".join(args.title.split())
+    if not title:
+        sys.exit('Say what you went through, for example: learned "Neural networks, videos 1 to 4" --minutes 60')
+    if args.minutes is not None and args.minutes <= 0:
+        sys.exit("--minutes takes a whole number above 0, for example --minutes 45")
+    entry = {"ts": datetime.now().isoformat(timespec="seconds"), "date": day.isoformat(),
+             "id": f"learned:{day.isoformat()}:{title_slug(title)}", "type": LEARNING, "result": "done",
+             "title": title}
+    for key in ("source", "minutes", "note"):
+        if getattr(args, key):
+            entry[key] = getattr(args, key)
+    append_to_log(entry)
+    current, _ = streaks(read_log(), day)
+    time = f" ({hours_and_minutes(args.minutes)})" if args.minutes else ""
+    print(f"Logged learning: {title}{time}. It counts for your streak: {current} day(s).")
 
 
 def cmd_progress(args):
     recipe = load_recipe(active_course(args))
     tasks = in_course(load_tasks(), recipe["name"])
-    report = progress_report(tasks, load_json(PROGRESS, {}), read_log(), today_date(args), recipe)
+    report = progress_report(tasks, load_progress(), read_log(), today_date(args), recipe)
     if args.json:
         print(json.dumps(report, indent=2))
     else:
@@ -731,7 +790,7 @@ def cmd_study(args):
     study                    the topics that have units, and the next unit of each
     study --topic T          the next unit of one topic
     study --topic T --list   every unit of the topic with its state"""
-    progress = load_json(PROGRESS, {})
+    progress = load_progress()
     day = today_date(args)
     topics = {}
     for unit in in_course(load_tasks(), active_course(args)):
@@ -762,7 +821,7 @@ def cmd_study(args):
     for entry in report:
         print(f"{entry['topic']}: {entry['done']} of {entry['total']} units done")
         for unit in entry.get("units", []):
-            mark = {"clean": "x", "errors": "~", "failed": "~"}.get(unit["last_result"], " ")
+            mark = {"clean": "x", "helped": "~", "failed": "~"}.get(unit["last_result"], " ")
             back = f"  (back on {unit['due']})" if unit["due"] else ""
             print(f"  [{mark}] {unit['id']}  {unit['title']}{back}")
         if entry["next"]:
@@ -800,7 +859,7 @@ def cmd_triage(args):
     triage --weak ID ...             you don't: they stay new and jump the queue"""
     tasks = [t for t in load_tasks() if t["type"] == "theory"]
     index = {t["id"]: t for t in tasks}
-    progress = load_json(PROGRESS, {})
+    progress = load_progress()
     triage = load_json(TRIAGE, {"weak": []})
     day = today_date(args)
     for card_id in (args.known or []) + (args.weak or []):
@@ -1042,19 +1101,27 @@ def main():
 
     p = sub.add_parser("record", help="record a result")
     p.add_argument("task_id")
-    p.add_argument("result", choices=RESULTS)
+    p.add_argument("result", type=a_result, choices=RESULTS)
     p.add_argument("--note", help="what went wrong, for the bug log")
     p.add_argument("--date", type=a_date, help="record for YYYY-MM-DD (testing)")
     p.set_defaults(func=cmd_record)
 
     p = sub.add_parser("outside", help="log practice done outside the tool, so it counts")
     p.add_argument("title")
-    p.add_argument("result", choices=RESULTS)
+    p.add_argument("result", type=a_result, choices=RESULTS)
     p.add_argument("--type", choices=CODING, default="pattern", help="what kind of practice it was (default: a problem)")
     p.add_argument("--url")
     p.add_argument("--note", help="what went wrong, for the bug log")
     p.add_argument("--date", type=a_date, help="the day it was done, YYYY-MM-DD (default: today)")
     p.set_defaults(func=cmd_outside)
+
+    p = sub.add_parser("learned", help="log something you went through outside the tool (videos, a chapter), so it counts")
+    p.add_argument("title")
+    p.add_argument("--source", help="where it is: a link, a book, a course")
+    p.add_argument("--minutes", type=int, help="how long it took, if you want the time counted")
+    p.add_argument("--note", help="one line to remember it by")
+    p.add_argument("--date", type=a_date, help="the day it was done, YYYY-MM-DD (default: today)")
+    p.set_defaults(func=cmd_learned)
 
     p = sub.add_parser("progress", help="streak and progress bars")
     p.add_argument("--json", action="store_true")

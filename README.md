@@ -32,7 +32,7 @@ Claude   Right, and you led with it. Two things are missing.
          The reason: the list is built once, when the function is
          defined, so every call shares it. And the fix: items=None,
          then make the list inside.
-         I'd record this as "errors". Agree?
+         I'd record this as "solved, with help". Agree?
 
 You      Yes.
 
@@ -57,9 +57,11 @@ You need [Claude Code](https://claude.com/claude-code) and Python 3.9 or later. 
 | "daily practice" | Today's session in your course |
 | "set up a course", "change my days", "the coding task first" | A course of your own, or your own days and order for a session |
 | "deep dive on" and a topic | You learn a topic from a source you bring, one unit per session |
-| "save this for later" | A link or a file goes into your learning backlog, in one line |
+| "save this for later" | A link or a file goes into your learning backlog, in one line, under its topic |
+| "what do I have on" and a topic, "I have 40 minutes" | What you saved on that topic, or what fits the time you have |
 | "clean my backlog" | You sort what you saved: next, parked or dropped |
 | "count this", after solving something elsewhere | The problem is reviewed and logged, and it counts for your streak |
+| "log this", after videos or a chapter you went through on your own | It goes into the log as you say it, and it counts for your streak |
 | "fast pass" | You sort the cards you haven't seen into known and weak, 15 at a time |
 | "progress" | Your streak, the progress bars and the mistakes that repeat |
 | "add tasks" or "make a card" | The bank grows |
@@ -101,15 +103,17 @@ The cards go into your bank, so your sessions pick them up. In a course of your 
 
 ## A backlog for later
 
-Most people save courses, talks and articles to look at later, and then lose them. Say **"save this for later"** with a link or a file, and it goes into one list, `profile/backlog.md`, in one line with the reason you wanted it.
+Most people save courses, talks and articles to look at later, and then lose them. Say **"save this for later"** with a link or a file, and it goes into one list, `profile/backlog.md`, in one line with its length and the reason you wanted it.
+
+What you save is kept by topic, and the topics are your own. You don't have to name the topic each time: Claude puts the thing with the rest of what you collected on it, or starts a new topic, and tells you where it went. Ask **"what do I have on"** a topic to see its list, or say **"I have 40 minutes"** to see what fits. Some of what you collect will be outdated by the time you get to it. That is sorted out when you start the topic, not when you save.
 
 The list has a shape: one thing in Now, a short ordered Next, and Parked for what you keep on purpose but don't plan. Saving is cheap. Starting is a decision, and only one thing is started at a time. Starting an item means a deep dive on it. Say **"clean my backlog"** to sort what you saved. Nothing is deleted: what you give up moves to Dropped.
 
-The file is yours. You can edit it by hand, and it is not committed.
+The file is yours. You can edit it by hand, and it is not committed. It is the only copy of what you collected, so Claude copies it to `profile/backups/` before each change and checks afterwards that no line was lost.
 
 ## How it decides what comes next
 
-Each result is `clean` (right first time), `errors` (got there with mistakes or a hint) or `failed`. A clean item moves up a box and comes back later: after 1, 2, 4, 8 and 16 days. A failed one goes back to the first box.
+Each result is `clean` (right first time), `helped` (solved, with help: a hint, or a mistake that a test or the review caught) or `failed`. A clean item moves up a box and comes back later: after 1, 2, 4, 8 and 16 days. One solved with help keeps its box. A failed one goes back to the first box. Entries saved under the older name of `helped`, which was `errors`, are still read.
 
 - The day opens with a new card. The cards that are due again follow it, then more new ones.
 - A card that went wrong comes back before older reviews, so it is not left waiting behind a pile.
@@ -175,6 +179,7 @@ python3 scripts/reps.py start oop_01_bank_account  # creates work/oop_01_bank_ac
 python3 scripts/reps.py check oop_01_bank_account  # runs the tests
 python3 scripts/reps.py record oop_01_bank_account clean
 python3 scripts/reps.py outside "Advent of Code, day 1" clean   # practice done elsewhere counts too
+python3 scripts/reps.py learned "Neural networks, videos 1 to 4" --minutes 60   # so does what you watched or read
 python3 scripts/reps.py progress
 python3 scripts/reps.py rebuild                    # progress from the log, if the file is lost or damaged
 ```
@@ -195,7 +200,7 @@ python3 scripts/reps.py rebuild                    # progress from the log, if t
 | `.claude/skills/tech-learning/`, `.agents/skills/tech-learning/` | The skill file that routes to the modes: the same file twice, for Claude Code and for other agents |
 | `data/` | Your progress, log and bug log (not committed) |
 | `work/` | Your solutions (not committed) |
-| `profile/` | Who you are and what you are here for, your flags, your own courses and their settings (not committed) |
+| `profile/` | Who you are and what you are here for, your flags, your own courses and their settings, your learning backlog and the copies kept of it (not committed) |
 
 ## Status
 

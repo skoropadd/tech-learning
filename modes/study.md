@@ -25,7 +25,7 @@ Read `modes/_tutor.md` first.
 4. A unit that comes back: don't teach it again. Ask them to explain each goal from memory, then fill only the holes.
 5. Propose a result and record it once they agree: `python3 scripts/reps.py record <unit id> <result> --note "..."`.
    - `clean`: they explained every goal back without help.
-   - `errors`: they got there with hints or corrections.
+   - `helped`: they got there with hints or corrections.
    - `failed`: a goal did not land. The unit comes back.
 6. One unit per session unless they ask for more. Close by naming the next unit.
 
