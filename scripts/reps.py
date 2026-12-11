@@ -11,6 +11,7 @@ progress. Standard library only, so it runs on any Python 3.9+.
     python3 scripts/reps.py outside "<title>" clean|helped|failed   # practice done elsewhere counts too
     python3 scripts/reps.py learned "<title>" [--minutes N]         # so does a video or a chapter you went through
     python3 scripts/reps.py progress         # streak, progress bars, readiness
+    python3 scripts/reps.py page             # the streak and everything logged, as one page to look at
     python3 scripts/reps.py study --topic <name> # deep dives: the next unit of a topic
     python3 scripts/reps.py library              # what is in the rotation, per topic
     python3 scripts/reps.py flag <id|topic:name> on|off   # personal flags (profile/focus.json)
@@ -26,6 +27,7 @@ import argparse
 import ast
 from collections import Counter
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -42,6 +44,7 @@ PROGRESS = DATA / "progress.json"
 LOG = DATA / "log.jsonl"
 TODAY = DATA / "today.json"
 BUG_LOG = DATA / "bug-log.md"
+PAGE = DATA / "progress.html"       # the streak and everything logged, as one page: drawn from the log
 TRIAGE = DATA / "triage.json"        # cards marked "weak" in the fast pass: they come first as new cards
 PROFILE = Path(os.environ.get("REPS_PROFILE_DIR", ROOT / "profile"))
 FOCUS = PROFILE / "focus.json"      # personal flags: which topics and cards are in the rotation
@@ -155,12 +158,16 @@ def load_json(path, default):
         sys.exit(f"{path} is damaged and cannot be read.{hint}")
 
 
-def save_json(path, value):
+def save_text(path, text):
     """The whole file or nothing: write a temporary file, then swap it in with one rename."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    temporary.write_text(text, encoding="utf-8")
     os.replace(temporary, path)
+
+
+def save_json(path, value):
+    save_text(path, json.dumps(value, indent=2, ensure_ascii=False) + "\n")
 
 
 def read_log():
@@ -432,17 +439,33 @@ def streaks(log, day, days=None):
             run = 0
         cursor += timedelta(days=1)
 
-    current = 0
+    return len(streak_days(log, day, days)[0]), longest
+
+
+def streak_days(log, day, days=None):
+    """The days of the current streak, oldest first, and the days off that lie between two of them.
+    The streak is counted from these days, and the progress page draws them."""
+    days = days or practice_days()
+    practised = {date.fromisoformat(entry["date"]) for entry in log}
+    if not practised:
+        return [], []
+    first = min(practised)
+    lit, between, passed = [], [], []
     cursor = day
     if cursor not in practised:          # today not done yet: the streak still stands
         cursor -= timedelta(days=1)
-    while cursor >= min(practised):
+    while cursor >= first:
         if cursor in practised:
-            current += 1
-        elif not is_weekend(cursor):
+            if lit:
+                between += passed        # days off with a practised day on either side
+            passed = []
+            lit.append(cursor)
+        elif WEEKDAYS[cursor.weekday()] not in days:     # a day off: it does not break the streak
+            passed.append(cursor)
+        else:
             break
         cursor -= timedelta(days=1)
-    return current, longest
+    return sorted(lit), sorted(between)
 
 
 def hours_and_minutes(minutes):
@@ -456,12 +479,28 @@ def bar(done, total, width=20):
     return "[" + "#" * filled + "." * (width - filled) + "]"
 
 
-def progress_report(tasks, progress, log, day, recipe=None):
-    recipe = recipe or load_recipe(BUNDLED_COURSE)
+def log_report(log, day):
+    """What the log alone says, whatever the course: the streak, the week, and how much was logged."""
     days = practice_days()
     current, longest = streaks(log, day, days)
     week_start = day - timedelta(days=day.weekday())
     week_days = {entry["date"] for entry in log if entry["date"] >= week_start.isoformat()}
+    learned = [entry for entry in log if entry.get("type") == LEARNING]
+    return {
+        "date": day.isoformat(),
+        "streak": current,
+        "longest_streak": longest,
+        "days_this_week": len(week_days),
+        "practice_days": days,
+        "practised_today": day.isoformat() in {entry["date"] for entry in log},
+        "total_reps": len(log) - len(learned),
+        "outside": sum(1 for entry in log if entry.get("outside")),
+        "learning": {"logged": len(learned), "minutes": sum(int(entry.get("minutes") or 0) for entry in learned)},
+    }
+
+
+def progress_report(tasks, progress, log, day, recipe=None):
+    recipe = recipe or load_recipe(BUNDLED_COURSE)
     pillars = {}
     for name, kinds in recipe["pillars"].items():
         group = [t for t in tasks if t["type"] in kinds]
@@ -471,7 +510,6 @@ def progress_report(tasks, progress, log, day, recipe=None):
         mastered = [t for t in seen if progress[t["id"]]["box"] >= MASTERED_BOX]
         pillars[name] = {"total": len(group), "seen": len(seen), "mastered": len(mastered)}
     last_patterns = [entry["result"] for entry in log if entry.get("type") == "pattern"][-10:]
-    learned = [entry for entry in log if entry.get("type") == LEARNING]
     counts_problems = any("pattern" in kinds for kinds in recipe["pillars"].values())
     goal = load_json(FOCUS, {}).get("settings", {})
     leetcode_goal = None
@@ -484,18 +522,10 @@ def progress_report(tasks, progress, log, day, recipe=None):
     return {
         "course": recipe["name"],
         "leetcode_goal": leetcode_goal if counts_problems else None,
-        "date": day.isoformat(),
-        "streak": current,
-        "longest_streak": longest,
-        "days_this_week": len(week_days),
-        "practice_days": days,
-        "practised_today": day.isoformat() in {entry["date"] for entry in log},
+        **log_report(log, day),
         "pillars": pillars,
         "pattern_readiness": ({"clean": last_patterns.count("clean"), "of": len(last_patterns), "target": 8}
                               if counts_problems else None),
-        "total_reps": len(log) - len(learned),
-        "outside": sum(1 for entry in log if entry.get("outside")),
-        "learning": {"logged": len(learned), "minutes": sum(int(entry.get("minutes") or 0) for entry in learned)},
     }
 
 
@@ -521,6 +551,33 @@ def print_progress(report):
     if learning.get("logged"):
         time = f", {hours_and_minutes(learning['minutes'])}" if learning["minutes"] else ""
         print(f"  Learning: {learning['logged']} logged{time} (counted in the streak, not in the reps)")
+
+
+# ---------- the progress page ----------
+
+def page_module():
+    """scripts/page.py, loaded from beside this file, whatever the import path is."""
+    spec = importlib.util.spec_from_file_location("reps_page", Path(__file__).resolve().parent / "page.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def draw_page(day=None):
+    """Draw the progress page from the log and save it whole. It shows the log, whatever the course."""
+    text = page_module().build(sys.modules[__name__], read_log(), day or date.today(), datetime.now())
+    save_text(PAGE, text)
+    return PAGE
+
+
+def redraw_page():
+    """The log or the practice days changed: the page is drawn again, so it is never behind. A page that
+    cannot be drawn must not cost a result that is already written down: say so in one line and go on."""
+    try:
+        draw_page()
+    except (Exception, SystemExit) as error:
+        print(f"The progress page was not drawn again ({type(error).__name__}: {error}). "
+              "Nothing else is affected. Try: python3 scripts/reps.py page", file=sys.stderr)
 
 
 # ---------- commands ----------
@@ -677,6 +734,7 @@ def cmd_record(args):
     if args.note:
         add_to_bug_log(day, f"`{task['id']}`", args.result, args.note)
     print(f"Recorded {task['id']}: {RESULT_WORDS[args.result]}. Box {state['box']}, back on {state['due']}.")
+    redraw_page()
 
 
 def cmd_rebuild(args):
@@ -735,6 +793,7 @@ def cmd_outside(args):
         add_to_bug_log(day, f"outside: {title}", args.result, args.note)
     current, _ = streaks(read_log(), day)
     print(f"Logged outside practice: {title} ({RESULT_WORDS[args.result]}). It counts for your streak: {current} day(s).")
+    redraw_page()
 
 
 def cmd_learned(args):
@@ -757,6 +816,7 @@ def cmd_learned(args):
     current, _ = streaks(read_log(), day)
     time = f" ({hours_and_minutes(args.minutes)})" if args.minutes else ""
     print(f"Logged learning: {title}{time}. It counts for your streak: {current} day(s).")
+    redraw_page()
 
 
 def cmd_progress(args):
@@ -767,6 +827,21 @@ def cmd_progress(args):
         print(json.dumps(report, indent=2))
     else:
         print_progress(report)
+
+
+def cmd_page(args):
+    """The streak, the days and everything logged, as one page to look at: data/progress.html.
+    It is drawn again by itself each time something is logged, so this command is for seeing it:
+    after a day with nothing logged, or with --open in your browser."""
+    try:
+        path = draw_page(today_date(args))
+    except OSError as error:
+        sys.exit(f"The progress page could not be saved: {error}")
+    print(f"Your progress page: {path}")
+    if args.open:
+        import webbrowser               # only this option needs it
+        if not webbrowser.open(path.resolve().as_uri()):
+            print("No browser could be opened from here. Open the file yourself.")
 
 
 def next_unit(units, progress, day):
@@ -911,6 +986,7 @@ def cmd_set(args):
         focus.setdefault("settings", {})[args.name] = [d for d in WEEKDAYS if d in days]
         save_json(FOCUS, focus)
         print(f"practice_days = {', '.join(practice_days())}. Other days are days off: they never break your streak.")
+        redraw_page()                   # the streak on the page is counted with these days
         return
     if args.name not in ("theory_per_day", "theory_reviews", "leetcode_baseline", "leetcode_target"):
         sys.exit("Settings: theory_per_day, theory_reviews, leetcode_baseline, leetcode_target, practice_days")
@@ -1128,6 +1204,12 @@ def main():
     p.add_argument("--course", help="another course than the one in use")
     p.add_argument("--date", type=a_date, help="pretend today is YYYY-MM-DD (testing)")
     p.set_defaults(func=cmd_progress)
+
+    p = sub.add_parser("page", help="the streak and everything logged, as one page: data/progress.html",
+                       description=cmd_page.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--open", action="store_true", help="open the page in your browser")
+    p.add_argument("--date", type=a_date, help="pretend today is YYYY-MM-DD (testing)")
+    p.set_defaults(func=cmd_page)
 
     p = sub.add_parser("study", help="deep dives: the next unit of a topic, or --list all of them")
     p.add_argument("--topic")

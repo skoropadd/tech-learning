@@ -28,7 +28,7 @@ Never put personal details in the system layer.
 | The user says | Mode file |
 |---|---|
 | "daily practice", "today", "let's practise", no argument | `modes/daily.md` |
-| "progress", "streak", "how am I doing" | `modes/progress.md` |
+| "progress", "streak", "how am I doing", "my progress page" | `modes/progress.md` |
 | "set up a course", "I want to learn something else", "change my days", "change the order or the shape of my session" | `modes/setup.md` |
 | "deep dive", "study this", "learn a topic from this source" | `modes/study.md` |
 | "save this for later", "my backlog", "what do I have on" a topic, "I have 40 minutes", "what should I learn next", "clean my backlog" | `modes/backlog.md` |
@@ -47,6 +47,7 @@ python3 scripts/reps.py record <task_id> clean|helped|failed --note "what went w
 python3 scripts/reps.py outside "<title>" clean|helped|failed --note "what went wrong"
 python3 scripts/reps.py learned "<title>" [--source "..."] [--minutes N] [--note "..."]   # videos, a chapter: see modes/_tutor.md
 python3 scripts/reps.py progress --json
+python3 scripts/reps.py page [--open]   # the streak and everything logged, as one page: data/progress.html
 python3 scripts/reps.py study [--topic T] [--list] [--json]
 python3 scripts/reps.py import-anki <file>
 python3 scripts/reps.py triage [--topic T] [--known ID ...] [--weak ID ...]

@@ -64,6 +64,7 @@ You need [Claude Code](https://claude.com/claude-code) and Python 3.9 or later. 
 | "log this", after videos or a chapter you went through on your own | It goes into the log as you say it, and it counts for your streak |
 | "fast pass" | You sort the cards you haven't seen into known and weak, 15 at a time |
 | "progress" | Your streak, the progress bars and the mistakes that repeat |
+| "my progress page" | Your streak, a calendar of your days and everything you logged, as one page to look at |
 | "add tasks" or "make a card" | The bank grows |
 | "import my Anki cards" | An existing deck becomes theory cards |
 | "an idea for the tool" | It is saved in the tool's improvement backlog, in one line |
@@ -110,6 +111,19 @@ What you save is kept by topic, and the topics are your own. You don't have to n
 The list has a shape: one thing in Now, a short ordered Next, and Parked for what you keep on purpose but don't plan. Saving is cheap. Starting is a decision, and only one thing is started at a time. Starting an item means a deep dive on it. Say **"clean my backlog"** to sort what you saved. Nothing is deleted: what you give up moves to Dropped.
 
 The file is yours. You can edit it by hand, and it is not committed. It is the only copy of what you collected, so Claude copies it to `profile/backups/` before each change and checks afterwards that no line was lost.
+
+## Your progress as a page
+
+Numbers in a terminal are easy to skip. Say **"my progress page"** and you get the same log as a picture: your streak as one large number with the next milestone, a calendar of your days, everything you logged added up over time, and the list of what you did, day by day.
+
+The page is one file, `data/progress.html`, and it loads nothing from outside. It is drawn again each time something is logged, so a tab you keep open is up to date after a refresh. It counts everything in your log, whatever the course: sessions, practice elsewhere, and what you watched or read on your own.
+
+It shows no results and no progress bars, on purpose. It is there to show that you turned up, and what you did. How it went is in "progress".
+
+```bash
+python3 scripts/reps.py page          # draw it now: data/progress.html
+python3 scripts/reps.py page --open   # and open it in your browser
+```
 
 ## How it decides what comes next
 
@@ -181,6 +195,7 @@ python3 scripts/reps.py record oop_01_bank_account clean
 python3 scripts/reps.py outside "Advent of Code, day 1" clean   # practice done elsewhere counts too
 python3 scripts/reps.py learned "Neural networks, videos 1 to 4" --minutes 60   # so does what you watched or read
 python3 scripts/reps.py progress
+python3 scripts/reps.py page --open                # the same as one page to look at, in your browser
 python3 scripts/reps.py rebuild                    # progress from the log, if the file is lost or damaged
 ```
 
@@ -191,6 +206,7 @@ python3 scripts/reps.py rebuild                    # progress from the log, if t
 | `AGENTS.md` | The rules Claude follows. Start here to see how it works |
 | `modes/` | Instructions for each kind of session |
 | `scripts/reps.py` | The deterministic core: schedule, tests, record, progress |
+| `scripts/page.py` | Draws the progress page from the log. `reps.py page` runs it |
 | `config/courses/` | The shape of a day for each ready-made course. `config/topics.json` holds the default topic weights |
 | `tasks/*.json` | The task bank. An item with no `course` field belongs to the ready-made course |
 | `tasks/oop/`, `tasks/patterns/`, `tasks/mlcoding/`, `tasks/review/` | Task notes, starter files and tests |
@@ -198,7 +214,7 @@ python3 scripts/reps.py rebuild                    # progress from the log, if t
 | `tests/test_reps.py` | Tests for the script: `python3 tests/test_reps.py` |
 | `IMPROVEMENTS.md` | The tool's own backlog: what comes next and what is known to be weak |
 | `.claude/skills/tech-learning/`, `.agents/skills/tech-learning/` | The skill file that routes to the modes: the same file twice, for Claude Code and for other agents |
-| `data/` | Your progress, log and bug log (not committed) |
+| `data/` | Your progress, log, bug log and progress page (not committed) |
 | `work/` | Your solutions (not committed) |
 | `profile/` | Who you are and what you are here for, your flags, your own courses and their settings, your learning backlog and the copies kept of it (not committed) |
 

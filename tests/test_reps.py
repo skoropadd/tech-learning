@@ -1,6 +1,7 @@
 """Checks for scripts/reps.py. Run: python tests/test_reps.py"""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -405,6 +406,131 @@ def test_progress_has_no_learning_line_when_nothing_was_logged():
         assert "Learning:" not in reps(tmp, "progress", "--date", "2026-12-01").stdout
         reps(tmp, "learned", "A talk", "--date", "2026-12-01")
         assert "Learning: 1 logged (counted" in reps(tmp, "progress", "--date", "2026-12-01").stdout
+
+
+def page_of(tmp):
+    return (Path(tmp) / "data" / "progress.html").read_text(encoding="utf-8")
+
+
+def page_data(text):
+    """What the page keeps for its notes on a day and on the chart, as a browser reads it."""
+    return json.loads(text.split('<script type="application/json" id="page-data">')[1].split("</script>")[0])
+
+
+def test_the_progress_page_shows_what_progress_counts():
+    with tempfile.TemporaryDirectory() as tmp:
+        reps(tmp, "record", "warm_01", "clean", "--date", "2026-11-27")                     # Fri
+        reps(tmp, "outside", "A puzzle, day 1", "failed", "--date", "2026-11-30")           # Mon
+        reps(tmp, "outside", "A puzzle, day 2", "helped", "--date", "2026-12-01")           # Tue
+        reps(tmp, "learned", "Videos on attention", "--minutes", "65", "--date", "2026-12-01")
+        out = reps(tmp, "page", "--date", "2026-12-02")                                     # Wed, nothing yet
+        assert out.returncode == 0 and "progress.html" in out.stdout
+        page = page_of(tmp)
+        report = json.loads(reps(tmp, "progress", "--json", "--date", "2026-12-02").stdout)
+        assert report["streak"] == 3 and '<span class="n">3</span>' in page                 # the weekend was days off
+        assert "Fri 27 Nov to Tue 1 Dec." in page and "one thing today makes it 4." in page
+        assert len(re.findall(r'<div class="day lit', page)) == 3                           # the days practised
+        assert len(re.findall(r'<div class="day[^"]* chain', page)) == 5                    # the line runs over the weekend
+        for label, value in (("Days practised", 3), ("Days this week", report["days_this_week"]),
+                             ("Things logged", 4), ("Learning time logged", "1 h 05 min")):
+            assert f'{label}</div><div class="value">{value}</div>' in page, label
+        assert report["days_this_week"] == 2 and "of 5 practice days" in page
+        data = page_data(page)
+        assert data["drawn"] == "2026-12-02" and 'id="stale"' in page                       # it says which day it shows
+        assert data["chart"]["total"] == [1, 1, 1, 2, 4, 4]                                 # Fri to Wed, added up
+        ends = {kind: numbers[-1] for kind, numbers in data["chart"]["series"].items()}
+        assert ends == {"session": 1, "outside": report["outside"], "learning": report["learning"]["logged"]}
+        assert ends["session"] + ends["outside"] == report["total_reps"]
+        assert data["days"]["2026-11-27"]["rows"] == [["session", None, "Session: 1 warm-up"]]
+        assert data["days"]["2026-12-01"]["rows"] == [["outside", None, "A puzzle, day 2"],
+                                                      ["learning", None, "Videos on attention · 1 h 05 min"]]
+        assert data["days"]["2026-12-02"]["rows"] == [[None, None, "Nothing logged yet"]]
+        for word in ("failed", "with help", "clean"):                                       # no results on this page
+            assert word not in page, word
+
+
+def test_the_progress_page_is_drawn_again_after_every_log():
+    with tempfile.TemporaryDirectory() as tmp:
+        reps(tmp, "outside", "A first puzzle", "clean")                                     # today: the real one
+        assert "A first puzzle" in page_of(tmp) and "The chart starts on your second day." in page_of(tmp)
+        reps(tmp, "learned", "A talk on indexes", "--minutes", "20")
+        assert "A talk on indexes · 20 min" in page_of(tmp)
+        reps(tmp, "record", "warm_01", "helped")
+        page = page_of(tmp)
+        assert "Session: 1 warm-up" in page and "Today is done." in page
+        assert json.loads(reps(tmp, "progress", "--json").stdout)["streak"] == 1 and '<span class="n">1</span>' in page
+        assert "of 5 practice days" in page
+        reps(tmp, "set", "practice_days", "mon,wed,fri")                                    # the streak is counted with these
+        assert "of 3 practice days" in page_of(tmp)
+
+
+def test_the_progress_page_needs_no_course_and_knows_a_day_off():
+    with tempfile.TemporaryDirectory() as tmp:
+        out = reps(tmp, "page", first_run=True)                                             # no course, nothing logged
+        assert out.returncode == 0 and "Nothing is logged yet" in page_of(tmp)
+        reps(tmp, "learned", "A chapter", "--date", "2026-11-27", first_run=True)           # Fri
+        assert reps(tmp, "page", "--date", "2026-11-28", first_run=True).returncode == 0    # Sat
+        assert "Today is a day off, so your streak is safe." in page_of(tmp)
+        reps(tmp, "set", "practice_days", "mon,tue,wed,thu,fri,sat", first_run=True)
+        reps(tmp, "page", "--date", "2026-11-28", first_run=True)
+        assert "Today is still open: one thing today makes it 2." in page_of(tmp)
+
+
+def test_the_progress_page_takes_a_title_as_text_and_loads_nothing_from_outside():
+    title = '</script><i onclick=x>Tom & "Jerry"'
+    with tempfile.TemporaryDirectory() as tmp:
+        reps(tmp, "outside", title, "clean", "--date", "2026-12-01")
+        reps(tmp, "page", "--date", "2026-12-01")
+        page = page_of(tmp)
+        assert "<i onclick" not in page and page.count("</script>") == 2                    # only the page's own two
+        assert "&lt;/script&gt;&lt;i onclick=x&gt;Tom &amp; &quot;Jerry&quot;" in page
+        assert page_data(page)["days"]["2026-12-01"]["rows"] == [["outside", None, title]]  # the notes hold it whole
+        for needle in ("http:", "https:", "src=", "href=", "url(", "@import"):
+            assert needle not in page, needle
+
+
+def test_a_page_that_cannot_be_drawn_does_not_cost_a_result():
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "data" / "progress.html").mkdir(parents=True)                          # something is in its way
+        out = reps(tmp, "outside", "A puzzle", "clean", "--date", "2026-12-01")
+        assert out.returncode == 0 and "Logged outside practice" in out.stdout
+        assert "progress page was not drawn" in out.stderr and "Traceback" not in out.stderr
+        assert len((Path(tmp) / "data" / "log.jsonl").read_text().splitlines()) == 1
+        asked = reps(tmp, "page")
+        assert asked.returncode != 0 and "could not be saved" in asked.stderr and "Traceback" not in asked.stderr
+
+
+def test_the_progress_page_opens_in_the_browser_only_when_asked():
+    if os.name == "nt":
+        return                                                                              # the stand-in is a shell script
+    with tempfile.TemporaryDirectory() as tmp:
+        seen, browser = Path(tmp) / "opened.txt", Path(tmp) / "browser"
+        browser.write_text(f'#!/bin/sh\nprintf "%s" "$1" > "{seen}"\n', encoding="utf-8")
+        browser.chmod(0o755)
+        try:
+            works = subprocess.run([str(browser), "a check"]).returncode == 0 and seen.read_text() == "a check"
+        except OSError:
+            works = False
+        if not works:
+            return                                              # no stand-in on this machine: a real browser must not open
+        assert reps(tmp, "page", "--date", "2026-12-01", BROWSER=str(browser)).returncode == 0
+        assert seen.read_text() == "a check"                                                # not opened unless asked
+        assert reps(tmp, "page", "--open", "--date", "2026-12-01", BROWSER=str(browser)).returncode == 0
+        assert seen.read_text() == (Path(tmp) / "data" / "progress.html").resolve().as_uri()
+
+
+def test_the_progress_page_folds_a_long_history_away():
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "data").mkdir()
+        start = date(2026, 6, 1)
+        lines = [json.dumps({"date": (start + timedelta(days=i)).isoformat(), "id": f"learned:{i}", "type": "learning",
+                             "result": "done", "title": f"Chapter {i}"}) for i in range(0, 200, 2)]
+        (Path(tmp) / "data" / "log.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        assert reps(tmp, "page", "--date", (start + timedelta(days=199)).isoformat()).returncode == 0
+        page = page_of(tmp)
+        assert len(re.findall(r'<div class="day[ "]', page)) == 7 * 12                      # the calendar: twelve weeks
+        assert "<summary>86 earlier days</summary>" in page and "Chapter 0<" in page        # the list: all of it, folded
+        assert page_data(page)["chart"]["total"][-1] == 100                                 # the chart: all of it
 
 
 OWN_BANK = [
